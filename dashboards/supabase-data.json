@@ -9,7 +9,7 @@
   "editable": false,
   "refresh": "5m",
   "time": {
-    "from": "now-30d",
+    "from": "now-1y",
     "to": "now"
   },
   "templating": {
@@ -31,7 +31,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -41,36 +41,12 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select count(*) as value from todos where not done",
           "format": "table",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select count(*) as value from todos where status = 'open' and not trashed"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "none",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
+      ]
     },
     {
       "id": 2,
@@ -81,9 +57,9 @@
         "uid": "supabase"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -93,49 +69,25 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select count(*) as value from todos where created_at >= now() - interval '7 days'",
           "format": "table",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select count(*) as value from todos where created_at >= now() - interval '7 days'"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "none",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
+      ]
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "Gym days this week",
+      "title": "Habit days this week",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "supabase"
       },
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -145,42 +97,45 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select count(*) as value from habit_logs l join habits h on h.id = l.habit_id where h.name = 'gym' and l.status = 'done' and l.log_date >= date_trunc('week', now() at time zone 'Asia/Kolkata')::date",
           "format": "table",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select count(*) as value from habit_logs where status = 'done' and logged_on >= date_trunc('week', (now() at time zone 'Asia/Kolkata'))::date"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "none",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
+      ]
     },
     {
       "id": 4,
+      "type": "stat",
+      "title": "Unread bookmarks",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select count(*) as value from bookmarks where status = 'unread'"
+        }
+      ]
+    },
+    {
+      "id": 5,
       "type": "timeseries",
-      "title": "Todos added per day",
-      "description": "One bar per day (IST): the todos created that day, from any source.",
+      "title": "Todos done per week",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "supabase"
@@ -198,49 +153,31 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select date_trunc('day', created_at, 'Asia/Kolkata') as time, count(*) as todos from todos where $__timeFilter(created_at) group by 1 order by 1",
           "format": "time_series",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select date_trunc('week', done_at at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' as time, count(*) as done from todos where status = 'done' and done_at is not null and $__timeFilter(done_at) group by 1 order by 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "min": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 80,
-            "lineWidth": 1,
-            "barAlignment": 0,
-            "showPoints": "never",
-            "axisSoftMin": 0,
-            "gradientMode": "none"
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 1
           }
         },
         "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "type": "timeseries",
-      "title": "Gym days per week",
-      "description": "One bar per week (Monday start, IST): the days with a gym log marked done.",
+      "title": "Habit days per week",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "supabase"
@@ -258,46 +195,211 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select (date_trunc('week', l.log_date) at time zone 'Asia/Kolkata') as time, count(*) as gym_days from habit_logs l join habits h on h.id = l.habit_id where h.name = 'gym' and l.status = 'done' and l.log_date >= $__timeFrom()::date group by 1 order by 1",
           "format": "time_series",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select (date_trunc('week', l.logged_on) at time zone 'Asia/Kolkata') as time, h.name as metric, count(*) as value from habit_logs l join habits h on h.id = l.habit_id where l.status = 'done' and $__timeFilter((l.logged_on::timestamp at time zone 'Asia/Kolkata')) group by 1, 2 order by 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "min": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 80,
-            "lineWidth": 1,
-            "barAlignment": 0,
-            "showPoints": "never",
-            "axisSoftMin": 0,
-            "gradientMode": "none"
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 1
           }
         },
         "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "geomap",
+      "title": "Rides map",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
       },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select name, lat, lon, status, rating, km_one_way, ride_on::text as ride_on from places where lat is not null"
+        }
+      ],
       "options": {
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
+        "view": {
+          "id": "coords",
+          "lat": 18.4,
+          "lon": 73.75,
+          "zoom": 9
         },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "basemap": {
+          "type": "default",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Places",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 9
+                },
+                "color": {
+                  "field": "status",
+                  "fixed": "green"
+                },
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                }
+              }
+            }
+          }
+        ],
         "tooltip": {
-          "mode": "single",
-          "sort": "none"
+          "mode": "details"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "visited": {
+                  "color": "green",
+                  "index": 0
+                },
+                "planned": {
+                  "color": "orange",
+                  "index": 1
+                },
+                "wishlist": {
+                  "color": "blue",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Open todos per area",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select coalesce(a.name, 'No area') as area, count(*) as open from todos t left join areas a on a.id = t.area_id where t.status = 'open' and not t.trashed group by 1 order by 2 desc"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "area",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": false
         }
       }
     },
     {
-      "id": 6,
+      "id": 9,
+      "type": "timeseries",
+      "title": "Media finished per month",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select date_trunc('month', finished_on)::timestamp at time zone 'Asia/Kolkata' as time, kind as metric, count(*) as value from media where finished_on is not null and $__timeFilter((finished_on::timestamp at time zone 'Asia/Kolkata')) group by 1, 2 order by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
       "type": "table",
       "title": "Open todos",
       "datasource": {
@@ -306,7 +408,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 32,
         "w": 24,
         "h": 9
       },
@@ -317,42 +419,12 @@
             "type": "grafana-postgresql-datasource",
             "uid": "supabase"
           },
-          "rawSql": "select id, title, due_date, created_at from todos where not done order by due_date nulls last, created_at desc",
           "format": "table",
-          "editorMode": "code"
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select t.id, t.title, a.name as area, p.name as project, t.due_on, t.created_at from todos t left join areas a on a.id = t.area_id left join projects p on p.id = t.project_id where t.status = 'open' and not t.trashed order by t.due_on nulls last, t.created_at desc"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "id"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 70
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false
-        }
-      }
+      ]
     }
   ]
 }
