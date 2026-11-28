@@ -1,0 +1,41 @@
+# The data sources of Grafana: metrics, the events and the traces of Claude
+# Code.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      # The shortest scrape interval (the job node). Grafana takes 15s by
+      # default and then shows a new value only each 15 seconds.
+      timeInterval: 5s
+  # The events of Claude Code.
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+  # The traces of Claude Code.
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+  # The Supabase test stack: todos, habits and habit logs. The user
+  # grafana_reader only reads (default_transaction_read_only).
+  - name: Supabase
+    uid: supabase
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: db:5432
+    user: grafana_reader
+    jsonData:
+      database: postgres
+      sslmode: disable
+      postgresVersion: 1700
+      timezone: Asia/Kolkata
+    secureJsonData:
+      password: $SUPABASE_GRAFANA_PASSWORD

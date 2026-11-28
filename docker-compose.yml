@@ -1,0 +1,222 @@
+# The shared services of the Pi: ntfy, the monitoring stack and the test
+# Postgres. Every service listens on 127.0.0.1 only.
+# Secrets come from .env, which is not in git.
+name: infra
+
+services:
+  # The Postgres server of the tests of excalidraw-canvas (make test). Its
+  # data is in memory, so test runs do not wear the SD card. A start of the
+  # container gives an empty server. It holds nothing of value, so it does
+  # not wait for a write to be safe. The real data is in Supabase (~/supabase).
+  postgres-test:
+    image: postgres:18
+    restart: unless-stopped
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_wal_size=96MB"]
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: ${TEST_PG_PASSWORD:?set TEST_PG_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql:size=768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ntfy:
+    image: binwiederhier/ntfy:v2
+    restart: unless-stopped
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:?set NTFY_BASE_URL in .env}
+      # Wakes the iOS app through ntfy.sh; the message itself stays on the Pi.
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/auth.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_ENABLE_LOGIN: "true"
+    ports:
+      - "127.0.0.1:2586:80"
+    volumes:
+      - ntfydata:/var/lib/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 http://localhost:80/v1/health -O - | grep -q '\"healthy\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Metrics of the Pi and of Claude Code. Grafana reads it on the Compose network.
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    restart: unless-stopped
+    user: "1000:1000"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Delete no data. Without this flag Prometheus keeps 15 days. No
+      # retention.size: a size limit deletes the oldest data.
+      - --storage.tsdb.retention.time=100y
+      # The OTel collector writes the metrics of Claude Code to
+      # /api/v1/otlp. The port is on 127.0.0.1 only.
+      - --web.enable-otlp-receiver
+      # Each session of Claude Code is a new counter, and a short session
+      # sends one sample only. This writes a 0 at the start time of the
+      # counter, so increase() counts the first value too.
+      - --enable-feature=created-timestamp-zero-ingestion
+      # increase(x[1d] anchored) gives the exact change, with no
+      # extrapolation. A later release of Prometheus has it on by default.
+      - --enable-feature=promql-extended-range-selectors
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - /var/lib/pi-monitoring/prometheus:/prometheus
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # The health of the Pi: CPU, memory, file systems, temperature, systemd
+  # units, and the facts that pi-textfile.timer writes. It
+  # reads the host through read-only mounts. It is on the Compose network
+  # with no published port: Prometheus scrapes it there. The network
+  # counters are of the container, not of the Pi. uts: host gives the
+  # hostname of the Pi, not of the container.
+  node-exporter:
+    image: prom/node-exporter:v1.12.1
+    restart: unless-stopped
+    user: "1000:1000"
+    pid: host
+    uts: host
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --collector.systemd
+      - --collector.systemd.unit-include=.+\.(service|timer)
+      - --collector.textfile.directory=/textfile
+      # The Pi has no NFS: 99 series of zeros, each 5 seconds, for good.
+      - --no-collector.nfs
+      - --no-collector.nfsd
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
+      - /run/udev:/run/udev:ro
+      - /var/lib/pi-monitoring/node-exporter:/textfile:ro
+    mem_limit: 64m
+
+  # The dashboards. The public hostname dash.<domain> has an Access login.
+  # Grafana has no login of its own, so Access is the one login.
+  grafana:
+    image: grafana/grafana:13.2.3
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SERVER_ROOT_URL: https://${DASH_HOST:?set DASH_HOST in .env}/
+      # One login: Cloudflare Access. Grafana has no login of its own: each
+      # request is the anonymous user, with the role Admin. Grafana listens
+      # on 127.0.0.1 only.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      # Access puts its token (a JWT) into each request that it lets through.
+      # Grafana checks the signature with the keys of the team, and the
+      # audience tag of the dash application, and then logs in the person of
+      # the email, with the role Admin. So a person has their own user, with
+      # stars and settings. A request from the Pi itself has no token and
+      # stays anonymous.
+      GF_AUTH_JWT_ENABLED: "true"
+      GF_AUTH_JWT_HEADER_NAME: Cf-Access-Jwt-Assertion
+      GF_AUTH_JWT_JWK_SET_URL: https://${CF_ACCESS_TEAM:?set CF_ACCESS_TEAM in .env}.cloudflareaccess.com/cdn-cgi/access/certs
+      GF_AUTH_JWT_CACHE_TTL: 60m
+      GF_AUTH_JWT_EXPECT_CLAIMS: '{"iss": "https://${CF_ACCESS_TEAM}.cloudflareaccess.com", "aud": "${DASH_AUD:?set DASH_AUD in .env}"}'
+      GF_AUTH_JWT_EMAIL_CLAIM: email
+      GF_AUTH_JWT_USERNAME_CLAIM: email
+      GF_AUTH_JWT_AUTO_SIGN_UP: "true"
+      GF_AUTH_JWT_ROLE_ATTRIBUTE_PATH: "'Admin'"
+      GF_AUTH_JWT_ROLE_ATTRIBUTE_STRICT: "true"
+      # Grafana checks the origin of a write only when it has a login cookie.
+      # With no login, a page of a different site could then write with the
+      # Access cookie of the browser. This turns the check on for each write.
+      GF_SECURITY_CSRF_ALWAYS_CHECK: "true"
+      # The data source "Supabase" (provisioning/datasources) reads it.
+      SUPABASE_GRAFANA_PASSWORD: ${SUPABASE_GRAFANA_PASSWORD:?set SUPABASE_GRAFANA_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana-dashboards:ro
+      - /var/lib/pi-monitoring/grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+    # supabase: the network of the Supabase stack (~/supabase), for the
+    # data source "Supabase". The Supabase stack must run first: without its
+    # network, Grafana does not start.
+    networks: [default, supabase]
+    mem_limit: 384m
+
+  # The events of Claude Code. Only the OTel collector writes here and only
+  # Grafana reads, both on the Compose network, so no port is published.
+  loki:
+    image: grafana/loki:3.7.8
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./monitoring/loki.yaml:/etc/loki/config.yaml:ro
+      - /var/lib/pi-monitoring/loki:/loki
+    mem_limit: 384m
+
+  # Receives the OpenTelemetry data of each Claude Code session and sends it
+  # to Prometheus, Loki and Tempo. Clients on the Pi post to this address;
+  # other clients post to the public OTel hostname. The image has no shell,
+  # so no healthcheck.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      OTEL_BEARER_TOKEN: ${OTEL_BEARER_TOKEN:?set OTEL_BEARER_TOKEN in .env}
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    mem_limit: 256m
+
+  # The traces of Claude Code. As Loki: no published port.
+  tempo:
+    image: grafana/tempo:3.1.0
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    volumes:
+      - ./monitoring/tempo.yaml:/etc/tempo/config.yaml:ro
+      - /var/lib/pi-monitoring/tempo:/var/tempo
+    mem_limit: 384m
+
+volumes:
+  ntfydata:
+
+networks:
+  supabase:
+    name: supabase_default
+    external: true
