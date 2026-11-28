@@ -1,0 +1,9 @@
+[Unit]
+Description=Write the facts of the Pi for node_exporter each minute
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

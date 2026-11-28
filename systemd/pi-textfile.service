@@ -1,0 +1,8 @@
+[Unit]
+Description=Facts of the Pi for node_exporter: throttle flags, platform, IP address
+
+[Service]
+Type=oneshot
+User=gautam
+ExecStart=/home/gautam/pi-infra/pi-textfile.sh /var/lib/pi-monitoring/node-exporter
+TimeoutStartSec=30s
