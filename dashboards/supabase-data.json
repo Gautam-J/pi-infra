@@ -1,6 +1,6 @@
 {
-  "uid": "lifeos-supabase",
-  "title": "LifeOS data (Supabase)",
+  "uid": "supabase-data",
+  "title": "Supabase data",
   "tags": [
     "pi"
   ],
