@@ -5,15 +5,13 @@
     "pi"
   ],
   "timezone": "Asia/Kolkata",
-  "refresh": "auto",
+  "refresh": "30s",
   "time": {
     "from": "now-30m",
     "to": "now"
   },
   "timepicker": {
     "refresh_intervals": [
-      "5s",
-      "10s",
       "30s",
       "1m",
       "5m",
