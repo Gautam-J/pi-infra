@@ -21,9 +21,9 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
-  # Each 5 seconds: the dashboard Pi shows live values. Prometheus keeps
-  # all data, so this is the largest part of its disk.
+  # Each 30 seconds. At 5 seconds this job was about 95% of the disk of
+  # Prometheus (about 25 MB a day).
   - job_name: node
-    scrape_interval: 5s
+    scrape_interval: 30s
     static_configs:
       - targets: ["node-exporter:9100"]

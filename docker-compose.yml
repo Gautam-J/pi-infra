@@ -56,9 +56,9 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      # Delete no data. Without this flag Prometheus keeps 15 days. No
-      # retention.size: a size limit deletes the oldest data.
-      - --storage.tsdb.retention.time=100y
+      # Keep 6 months. Older data stays in the B2 backup until restic
+      # forgets the last snapshot that holds it (12 monthly snapshots).
+      - --storage.tsdb.retention.time=180d
       # The OTel collector writes the metrics of Claude Code to
       # /api/v1/otlp. The port is on 127.0.0.1 only.
       - --web.enable-otlp-receiver
