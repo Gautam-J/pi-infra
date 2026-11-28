@@ -12,6 +12,6 @@ else
     title="$unit failed ($result)"; priority=high; tags=rotating_light; lines=15
 fi
 
-"$(dirname "$0")/notify.sh" lifeos \
+"$(dirname "$0")/notify.sh" pi-units \
     "$(journalctl -u "$unit" -n "$lines" -o cat --no-pager)" \
     "$title" "$priority" "$tags"
