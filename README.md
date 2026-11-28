@@ -16,3 +16,18 @@ The real data is in Supabase (`~/supabase`). Grafana joins its network
 - Dashboards: `dashboards/*.json`, provisioned into the Grafana folder "Pi".
 - `scripts/`: throttle and CPU temperature alerts (every 5 minutes) and the
   health check after a reboot. `cron/crontab` runs them; logs go to `~/logs`.
+
+## Backup
+
+`systemd/backup.timer` runs `backup.sh` each night at 03:30 IST, as root.
+It puts one snapshot into the restic repository `s3:https://$B2_ENDPOINT/$B2_BUCKET/restic`:
+
+- a `pg_dumpall` of the Supabase Postgres (canvas, outline, postgres);
+- the files of Outline, Supabase Storage, ntfy and chronicle;
+- `/var/lib/pi-monitoring` (no Grafana plugins), `/etc/cloudflared`;
+- `~/supabase` (no raw database folder), `~/outline`, and the `.env` files.
+
+It keeps 7 daily, 4 weekly and 12 monthly snapshots. ntfy gets the result (topic `pi-units`).
+Keep `RESTIC_PASSWORD` off the Pi too: without it the backup cannot be read.
+
+`sudo ./restore-test.sh` loads the newest dump into a scratch Postgres container and counts rows.

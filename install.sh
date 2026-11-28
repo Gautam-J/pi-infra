@@ -14,7 +14,7 @@ mkdir -p "$HOME/logs"
 
 for u in systemd/*; do sudo ln -sfn "$PWD/$u" /etc/systemd/system/; done
 sudo systemctl daemon-reload
-sudo systemctl enable --now pi-textfile.timer
+sudo systemctl enable --now pi-textfile.timer backup.timer
 sudo ln -sfn "$PWD/notify.sh" /usr/local/bin/notify
 
 crontab cron/crontab
