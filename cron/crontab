@@ -1,0 +1,13 @@
+# Crontab of gautam. Source: ~/pi-infra/cron/crontab; install.sh loads it.
+# Edit here, then run: crontab ~/pi-infra/cron/crontab
+# notify is /usr/local/bin/notify (a link to ~/pi-infra/notify.sh).
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Check for throttling every 5 minutes.
+*/5 * * * * /usr/bin/nice -n 19 $HOME/pi-infra/scripts/throttle_check.sh >> $HOME/logs/throttle_check.log 2>&1
+
+# Check every 5 minutes if the CPU temperature is above 70 °C.
+*/5 * * * * /usr/bin/nice -n 19 $HOME/pi-infra/scripts/cpu_temp_check.sh >> $HOME/logs/cpu_temp_check.log 2>&1
+
+# Health check of all required services after a reboot.
+@reboot sleep 300 && $HOME/pi-infra/scripts/health_check.sh
