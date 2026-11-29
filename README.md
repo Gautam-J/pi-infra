@@ -23,6 +23,7 @@ The real data is in Supabase (`~/supabase`). Grafana joins its network
 It puts one snapshot into the restic repository `s3:https://$B2_ENDPOINT/$B2_BUCKET/restic`:
 
 - a `pg_dumpall` of the Supabase Postgres (canvas, outline, postgres);
+- the Vault key `pgsodium_root.key` (volume `supabase_db-config`): without it, nobody can decrypt the Vault secrets in the dump;
 - the files of Outline, Supabase Storage, ntfy and chronicle;
 - `/var/lib/pi-monitoring` (no Grafana plugins), `/etc/cloudflared`;
 - `~/supabase` (no raw database folder), `~/outline`, and the `.env` files.

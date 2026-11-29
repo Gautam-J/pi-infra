@@ -1,7 +1,7 @@
 #!/bin/bash
 # Nightly backup into one restic repository in Backblaze B2: a pg_dumpall of
-# the Supabase Postgres (canvas, outline, postgres), the files of Outline,
-# Supabase Storage, ntfy and chronicle, the monitoring data, and the config
+# the Supabase Postgres (canvas, outline, postgres), the Vault key, the files
+# of Outline, Supabase Storage, ntfy and chronicle, the monitoring data, and the config
 # and .env files of each stack. Runs as root (backup.service): the Docker
 # volumes and the monitoring data are not readable by gautam.
 # Needs RESTIC_PASSWORD and the B2 settings in .env.
@@ -30,6 +30,7 @@ restic cat config >/dev/null 2>&1 || restic init
 restic backup --tag nightly \
     "$dump_dir" \
     "$vol/outline_outline-data/_data" "$vol/infra_ntfydata/_data" \
+    "$vol/supabase_db-config/_data" \
     /var/lib/chronicle /var/lib/pi-monitoring /etc/cloudflared \
     "$home/supabase" "$home/outline" "$home/pi-infra/.env" "$home/secrets" \
     "$home/excalidraw-canvas/deploy/.env" "$home/chronicle/deploy/.env" \
