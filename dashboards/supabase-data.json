@@ -463,7 +463,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "select count(*) filter (where quadrant = 'do_first') as \"Do First\", count(*) filter (where quadrant = 'schedule') as \"Schedule\", count(*) filter (where quadrant = 'delegate') as \"Delegate\", count(*) filter (where quadrant = 'delete') as \"Delete\", count(*) filter (where quadrant is null) as \"Unsorted\" from todos where status = 'open' and not trashed and repeat_rule is null and (quadrant is not null or list in ('inbox', 'anytime'))"
+          "rawSql": "select count(*) filter (where quadrant = 'do_first') as \"Do First\", count(*) filter (where quadrant = 'schedule') as \"Schedule\", count(*) filter (where quadrant = 'delegate') as \"Delegate\", count(*) filter (where quadrant = 'delete') as \"Delete\", count(*) filter (where quadrant is null) as \"Unsorted\" from todos where status = 'open' and not trashed and repeat_rule is null and (case when quadrant is null then list in ('inbox', 'anytime') and start_on is null else not (quadrant = 'schedule' and start_on is not null) end)"
         }
       ],
       "options": {
@@ -715,7 +715,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "select case quadrant when 'do_first' then 'Do First' when 'schedule' then 'Schedule' when 'delegate' then 'Delegate' when 'delete' then 'Delete' else 'Unsorted' end as quadrant, round(percentile_cont(0.5) within group (order by extract(epoch from now() - created_at) / 86400))::int as days from todos where status = 'open' and not trashed and repeat_rule is null and (quadrant is not null or list in ('inbox', 'anytime')) group by 1, case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end order by case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end"
+          "rawSql": "select case quadrant when 'do_first' then 'Do First' when 'schedule' then 'Schedule' when 'delegate' then 'Delegate' when 'delete' then 'Delete' else 'Unsorted' end as quadrant, round(percentile_cont(0.5) within group (order by extract(epoch from now() - created_at) / 86400))::int as days from todos where status = 'open' and not trashed and repeat_rule is null and (case when quadrant is null then list in ('inbox', 'anytime') and start_on is null else not (quadrant = 'schedule' and start_on is not null) end) group by 1, case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end order by case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end"
         }
       ],
       "options": {
