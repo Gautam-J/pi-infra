@@ -85,6 +85,21 @@ generate_report() {
     else
         echo "Chronicle service down"
     fi
+    echo ""
+
+    # 8. LIFEOS-ADMIN (Go API + React app, one binary)
+    echo "[LIFEOS-ADMIN]"
+    if systemctl is-active --quiet lifeos-admin.service; then
+        # Requests without a valid Access token get 403, so any HTTP response means the server is up
+        LIFEOS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://127.0.0.1:8600/)
+        if [ "$LIFEOS_STATUS" -ne 000 ]; then
+            echo "Active (responding on :8600)"
+        else
+            echo "Service running, not responding on :8600"
+        fi
+    else
+        echo "Lifeos-admin service down"
+    fi
 }
 
 # Capture output
