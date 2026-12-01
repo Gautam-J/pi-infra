@@ -425,6 +425,307 @@
           "rawSql": "select t.id, t.title, a.name as area, p.name as project, t.due_on, t.created_at from todos t left join projects p on p.id = t.project_id left join areas a on a.id = coalesce(t.area_id, p.area_id) where t.status = 'open' and not t.trashed order by t.due_on nulls last, t.created_at desc"
         }
       ]
+    },
+    {
+      "id": 11,
+      "type": "row",
+      "title": "Eisenhower",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "type": "piechart",
+      "title": "Open todos by quadrant",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select count(*) filter (where quadrant = 'do_first') as \"Do First\", count(*) filter (where quadrant = 'schedule') as \"Schedule\", count(*) filter (where quadrant = 'delegate') as \"Delegate\", count(*) filter (where quadrant = 'delete') as \"Delete\", count(*) filter (where quadrant is null) as \"Unsorted\" from todos where status = 'open' and not trashed and repeat_rule is null and (quadrant is not null or list in ('inbox', 'anytime'))"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "pieType": "pie",
+        "displayLabels": [
+          "name",
+          "value"
+        ],
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "right",
+          "values": [
+            "value"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Do First"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ea6962"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Schedule"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d8a657"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delegate"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#89b482"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delete"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#928374"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsorted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d4be98"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Todos done per week by quadrant",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 42,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select date_trunc('week', done_at at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' as time, count(*) filter (where quadrant = 'do_first') as \"Do First\", count(*) filter (where quadrant = 'schedule') as \"Schedule\", count(*) filter (where quadrant = 'delegate') as \"Delegate\", count(*) filter (where quadrant = 'delete') as \"Delete\", count(*) filter (where quadrant is null) as \"Unsorted\" from todos where status = 'done' and not trashed and done_at >= now() - interval '12 weeks' and repeat_rule is null group by 1 order by 1"
+        }
+      ],
+      "timeFrom": "12w",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Do First"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ea6962"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Schedule"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d8a657"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delegate"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#89b482"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delete"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#928374"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsorted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d4be98"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "type": "barchart",
+      "title": "Median age of open todos by quadrant (days)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "supabase"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 42,
+        "w": 6,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "supabase"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "select case quadrant when 'do_first' then 'Do First' when 'schedule' then 'Schedule' when 'delegate' then 'Delegate' when 'delete' then 'Delete' else 'Unsorted' end as quadrant, round(percentile_cont(0.5) within group (order by extract(epoch from now() - created_at) / 86400))::int as days from todos where status = 'open' and not trashed and repeat_rule is null and (quadrant is not null or list in ('inbox', 'anytime')) group by 1, case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end order by case quadrant when 'do_first' then 1 when 'schedule' then 2 when 'delegate' then 3 when 'delete' then 4 else 5 end"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "quadrant",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": false
+        }
+      }
     }
   ]
 }
