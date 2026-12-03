@@ -23,7 +23,7 @@ install -d -m 700 "$dump_dir"
 step="start"
 on_exit() {
     local rc=$?
-    rm -f "$dump_dir/supabase.sql.gz"
+    rm -f "$dump_dir/supabase.sql.gz" "$dump_dir/auth-data.sql.gz"
     if [ "$rc" -ne 0 ]; then
         echo "backup.sh FAILED at step: $step (exit $rc)" >&2
     fi
@@ -37,6 +37,15 @@ docker exec supabase-db pg_dumpall -U supabase_admin | gzip > "$dump_dir/supabas
 # this line at the end only.
 gzip -dc "$dump_dir/supabase.sql.gz" | tail -n 5 | grep -q 'PostgreSQL database cluster dump complete' \
     || { echo "pg_dumpall output is incomplete" >&2; exit 1; }
+
+# Auth rows on their own, data only. A fresh supabase/postgres image starts
+# with an older auth schema, so these rows are loaded after GoTrue has
+# migrated it (see RESTORE.md). COPY lists column names, so it loads into
+# the same or a newer auth schema.
+step="auth data dump"
+docker exec supabase-db pg_dump -U supabase_admin -d postgres --data-only \
+    --schema=auth --exclude-table=auth.schema_migrations \
+    | gzip > "$dump_dir/auth-data.sql.gz"
 
 # Only a missing repository may be created, and only on purpose. Any other
 # error (a 403 from a B2 cap, a bad key, no network, a wrong password) stops
