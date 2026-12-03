@@ -29,6 +29,9 @@ It puts one snapshot into the restic repository `s3:https://$B2_ENDPOINT/$B2_BUC
 - `~/supabase` (no raw database folder), `~/outline`, and the `.env` files.
 
 It keeps 7 daily, 4 weekly and 12 monthly snapshots. ntfy gets the result (topic `pi-units`).
+It never creates the repository by itself: if restic (0.17 or newer) says there is none, the run fails;
+run `restic init` once by hand, or once with `RESTIC_ALLOW_INIT=1`. Any other restic error also fails the run,
+and the ntfy alert names the step that failed.
 Keep `RESTIC_PASSWORD` off the Pi too: without it the backup cannot be read.
 
 `sudo ./restore-test.sh` loads the newest dump into a scratch Postgres container and counts rows.
