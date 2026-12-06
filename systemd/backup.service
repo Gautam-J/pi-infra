@@ -12,6 +12,10 @@ ExecStart=/home/gautam/pi-infra/backup.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=2h
+# Keep restic from starving the services on the Pi. The Pi kernel boots
+# without the memory cgroup, so MemoryMax= would do nothing; the Go runtime
+# limit works without it.
+Environment=GOMEMLIMIT=600MiB
 # restic keeps its index cache here; without it each run reads the index from B2.
 CacheDirectory=restic
 Environment=RESTIC_CACHE_DIR=/var/cache/restic
