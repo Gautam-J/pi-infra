@@ -12,6 +12,9 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 set -a; . ./.env; set +a
 export RESTIC_REPOSITORY="s3:https://$B2_ENDPOINT/$B2_BUCKET/restic"
+# The Pi is on Wi-Fi: an unthrottled upload filled the link, DNS timed out
+# and the Pi stopped answering (6 Dec). 1 MiB/s over 2 connections leaves room.
+restic() { command restic --limit-upload 1024 -o s3.connections=2 "$@"; }
 home=/home/gautam
 vol=/var/lib/docker/volumes
 
