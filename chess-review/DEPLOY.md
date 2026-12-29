@@ -20,6 +20,19 @@ Rules for the whole deploy:
   `~/lifeos-admin`.
 - Do not install Go or Node: the binary for the Pi is in `release/`.
 
+## Get this folder
+
+`~/pi-infra` is live: units and scripts link into it. **Never switch its
+branch.** Take the folder out beside it, and work from there until step 1 is
+done:
+
+```bash
+git -C ~/pi-infra fetch origin claude/chess-review-app-k12rtx
+mkdir ~/chess-review-src                  # must not exist yet
+git -C ~/pi-infra archive FETCH_HEAD chess-review | tar -x -C ~/chess-review-src
+cd ~/chess-review-src/chess-review
+```
+
 ## 0. Look first
 
 ```bash
@@ -56,7 +69,7 @@ repository `Gautam-J/chess-review`, and push `main`. If creating it is not
 possible, go on without it and say so at the end.
 
 Undo: delete `~/chess-review` and `~/chess-review-release`, which only this
-step made.
+step made. `~/chess-review-src` still has everything.
 
 ## 2. The binary
 
@@ -270,7 +283,7 @@ Undo: put the copy of `config.yml` back, restart `cloudflared`, check
 
 ## 10. At the end
 
-- `rm -r ~/chess-review-release`, and delete the file with the API token, if you
+- `rm -r ~/chess-review-release ~/chess-review-src`, and delete the file with the API token, if you
   made one.
 - Report: what is done, the address, how many games are imported and reviewed,
   the time for a game, the highest temperature you saw, and anything skipped.
