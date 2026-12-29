@@ -8,10 +8,16 @@ and coaches him on what goes wrong again and again.
   schema `chess`.
 - **Review.** Stockfish looks at each position twice as deep where it matters.
   The app gives accuracy, a label for each move, the move that decided the
-  game, accuracy by phase, and a sentence of explanation.
+  game, accuracy by phase, and a sentence of explanation. Below that it tells
+  the story of the game, with the biggest swings, the time of each move and
+  more figures of both sides.
+- **Insights.** What all games say together: findings in plain words, results
+  by color, opponent and hour, won positions that slipped away, mistakes by
+  phase, piece and thinking time, and openings.
 - **Coach.** It names the motif behind each mistake, shows which ones cost the
   most, and mixes his own positions with Lichess puzzles about the same
   motifs. Own positions come back after 1, 3, 7, 21, 60 and 180 days.
+- **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind
 Cloudflare Access. [DEPLOY.md](DEPLOY.md) puts it on the Pi.
@@ -32,6 +38,29 @@ Cloudflare Access. [DEPLOY.md](DEPLOY.md) puts it on the Pi.
 
 The rules are in `internal/review`, the motifs in `internal/coach`. To try them
 on a PGN file without a database: `go run ./cmd/review-pgn game.pgn`.
+
+## How the insights count
+
+`internal/insights` works them out from the stored reviews at each request, so
+no game needs a new review and there is no table for them. The games stay in
+memory until a new game or review comes.
+
+- The main measure is **big mistakes in 100 moves**: a mistake, a miss or a
+  blunder. Book moves, forced moves and positions with less than a 10% chance
+  do not count, since little can go wrong in them.
+- A **won position** is one with a chance of 80% or more after his own move, a
+  lost one 20% or less.
+- A **finding** needs a minimum of games or moves, and a difference that is
+  unlikely to be chance (a test of two shares, z of 1.96 or more). At most four
+  weak points and one strong point show, each with what it rests on.
+- Less than a minute on the clock is time trouble, in games of three minutes
+  or more. Games within 90 minutes of each other are one sitting.
+
+## Sounds
+
+`web/src/sound.ts` makes them with Web Audio from noise and tones. There are no
+sound files. A browser allows sound only after the first tap, and an iPhone is
+silent when its ring switch is off.
 
 ## Being gentle on the Pi
 

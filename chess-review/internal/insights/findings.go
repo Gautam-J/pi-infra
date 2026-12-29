@@ -21,7 +21,7 @@ type Finding struct {
 }
 
 // clear reports whether the share a of n differs from the share b of m by
-// more than chance explains (about 9 in 10, a test of two proportions).
+// more than chance explains (about 19 in 20, a test of two proportions).
 func clear(a, n, b, m int) bool {
 	if n < 8 || m < 8 {
 		return false
@@ -29,7 +29,7 @@ func clear(a, n, b, m int) bool {
 	pa, pb := float64(a)/float64(n), float64(b)/float64(m)
 	p := float64(a+b) / float64(n+m)
 	se := math.Sqrt(p * (1 - p) * (1/float64(n) + 1/float64(m)))
-	return se > 0 && math.Abs(pa-pb)/se >= 1.64
+	return se > 0 && math.Abs(pa-pb)/se >= 1.96
 }
 
 func pct(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
@@ -120,7 +120,7 @@ func find(r *Report) []Finding {
 					o.Big += list[j].Big
 				}
 			}
-			if list[i].Moves >= 30 && list[i].per100() > o.per100() && clear(list[i].Big, list[i].Moves, o.Big, o.Moves) &&
+			if list[i].Moves >= 40 && list[i].per100() > o.per100() && clear(list[i].Big, list[i].Moves, o.Big, o.Moves) &&
 				(best == nil || list[i].per100() > best.per100()) {
 				best, rest = &list[i], o
 			}
@@ -159,7 +159,7 @@ func find(r *Report) []Finding {
 		}
 		add(f)
 	}
-	if a, o := r.After, r.Others; a.per100() > o.per100() && clear(a.Big, a.Moves, o.Big, o.Moves) {
+	if a, o := r.After, r.Others; a.Moves >= 30 && a.per100() > o.per100() && clear(a.Big, a.Moves, o.Big, o.Moves) {
 		add(Finding{Key: "tilt", View: "moves", Rests: plural(a.Moves, "move", "moves"), Title: "One mistake brings the next",
 			Text:   fmt.Sprintf("Right after a big mistake, the next move is one too in %s of cases. On other moves it is %s. Take ten seconds to look at the new position.", pct(a.per100()/100), pct(o.per100()/100)),
 			weight: extra(&a, o)})
