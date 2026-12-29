@@ -1,0 +1,51 @@
+[Unit]
+Description=chess-review (game reviews and coach, with Stockfish)
+# Wants, not Requires: a restart of Docker must not stop the service for
+# good. The service connects to Postgres again by itself.
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+# Postgres starts slowly after a boot: thirty starts, one each ten seconds.
+StartLimitIntervalSec=600
+StartLimitBurst=30
+OnFailure=notify@%n.service
+
+[Service]
+DynamicUser=yes
+# PID 1 reads the file as root, so the dynamic user needs no right on it.
+EnvironmentFile=/home/gautam/chess-review/deploy/.env
+UnsetEnvironment=CHESS_DB_PASSWORD CHESS_MIGRATE_DATABASE_URL
+Environment=GOMEMLIMIT=120MiB
+ExecStart=/usr/local/bin/chess-review serve
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+# Be the last to get the CPU and the first to go when memory is short, so
+# that a review never disturbs Postgres, Outline or LifeOS. One core for
+# Stockfish, and a little for the pages while it works.
+CPUQuota=130%
+CPUWeight=20
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=400M
+MemoryMax=500M
+MemorySwapMax=0
+OOMScoreAdjust=500
+# When only the engine is killed, the service starts it again itself.
+OOMPolicy=continue
+TasksMax=64
+
+# It writes no file: everything is in Postgres. It sees no home folder, no
+# Docker socket and no data of the monitoring.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectHome=tmpfs
+InaccessiblePaths=-/run/docker.sock -/var/lib/pi-monitoring
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

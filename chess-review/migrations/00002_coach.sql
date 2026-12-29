@@ -22,6 +22,8 @@ create index mistakes_due on chess.mistakes (due_on) where drill;
 create table chess.puzzles (
     id text primary key,
     fen text not null,
+    -- The move that led to the position, in UCI.
+    last_uci text not null,
     -- The solution in UCI: his move, the reply, his move.
     moves text[] not null check (cardinality(moves) > 0),
     rating int not null,

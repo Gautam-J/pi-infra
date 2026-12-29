@@ -162,6 +162,7 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 type Puzzle struct {
 	ID     string
 	FEN    string
+	Last   string // the move that led to FEN
 	Moves  []string
 	Rating int
 	Themes []string
@@ -197,11 +198,12 @@ func (c *Client) Puzzles(ctx context.Context, theme, level string, n int) ([]Puz
 		if err != nil || p.Puzzle.ID == "" || len(p.Puzzle.Solution) == 0 {
 			continue
 		}
-		pos := g.Moves[len(g.Moves)-1].After
+		last := g.Moves[len(g.Moves)-1]
+		pos := last.After
 		if !legal(pos, p.Puzzle.Solution) {
 			continue
 		}
-		out = append(out, Puzzle{ID: p.Puzzle.ID, FEN: pos.FEN(), Moves: p.Puzzle.Solution, Rating: p.Puzzle.Rating, Themes: p.Puzzle.Themes})
+		out = append(out, Puzzle{ID: p.Puzzle.ID, FEN: pos.FEN(), Last: last.Move.UCI(), Moves: p.Puzzle.Solution, Rating: p.Puzzle.Rating, Themes: p.Puzzle.Themes})
 	}
 	return out, nil
 }

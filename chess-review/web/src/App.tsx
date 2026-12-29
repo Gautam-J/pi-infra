@@ -1,0 +1,45 @@
+import { NavLink, Route, Routes, useLocation } from 'react-router'
+import { AddGame } from './screens/AddGame'
+import { CoachScreen } from './screens/Coach'
+import { Games } from './screens/Games'
+import { Practice } from './screens/Practice'
+import { Review } from './screens/Review'
+
+const icons = {
+  games: 'M4 6h16M4 12h16M4 18h10',
+  coach: 'M12 3l9 5-9 5-9-5zM6 10.500V16c0 1.500 2.700 3 6 3s6-1.500 6-3v-5.500',
+  add: 'M12 5v14M5 12h14',
+}
+
+function Tab({ to, icon, children }: { to: string; icon: keyof typeof icons; children: string }) {
+  return (
+    <NavLink to={to} end={to === '/'} className="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[icon]} /></svg>
+      {children}
+    </NavLink>
+  )
+}
+
+export default function App() {
+  const { pathname } = useLocation()
+  const full = pathname.startsWith('/games/') || pathname.startsWith('/practice')
+  return (
+    <div className={full ? 'app full' : 'app'}>
+      <main>
+        <Routes>
+          <Route path="/" element={<Games />} />
+          <Route path="/games/:id" element={<Review />} />
+          <Route path="/coach" element={<CoachScreen />} />
+          <Route path="/practice" element={<Practice />} />
+          <Route path="/add" element={<AddGame />} />
+          <Route path="*" element={<p className="empty">This page does not exist.</p>} />
+        </Routes>
+      </main>
+      <nav className="tabs" aria-label="Main">
+        <Tab to="/" icon="games">Games</Tab>
+        <Tab to="/coach" icon="coach">Coach</Tab>
+        <Tab to="/add" icon="add">Add game</Tab>
+      </nav>
+    </div>
+  )
+}

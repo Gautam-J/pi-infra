@@ -124,6 +124,7 @@ type Item struct {
 	GameID  int64    `json:"gameId,omitempty"`
 	Ply     int      `json:"ply,omitempty"`
 	FEN     string   `json:"fen"`
+	Last    string   `json:"last,omitempty"` // the move that led to FEN
 	Moves   []string `json:"moves"`
 	Theme   string   `json:"theme"`
 	Name    string   `json:"name"`
@@ -188,7 +189,11 @@ func (c *Coach) Session(ctx context.Context, theme string) ([]Item, error) {
 	var mine []Item
 	for _, d := range own {
 		t := ThemeOf(d.Theme)
-		mine = append(mine, Item{Kind: "own", GameID: d.GameID, Ply: d.Ply, FEN: d.FEN, Moves: []string{d.BestUCI}, Theme: d.Theme,
+		last := ""
+		if d.Last != nil {
+			last = *d.Last
+		}
+		mine = append(mine, Item{Last: last, Kind: "own", GameID: d.GameID, Ply: d.Ply, FEN: d.FEN, Moves: []string{d.BestUCI}, Theme: d.Theme,
 			Name: t.Name, Tip: t.Tip, Played: d.SAN, Line: d.Line, Comment: d.Comment,
 			Title: fmt.Sprintf("Your game against %s, %s", d.Opponent, d.PlayedAt.In(c.Zone).Format("2 Jan 2006"))})
 	}
@@ -259,7 +264,7 @@ func (c *Coach) puzzles(ctx context.Context, theme string, n int) ([]Item, error
 		}
 		rows := make([]store.Puzzle, len(got))
 		for i, p := range got {
-			rows[i] = store.Puzzle{ID: p.ID, FEN: p.FEN, Moves: p.Moves, Rating: p.Rating, Themes: p.Themes, Theme: theme, Level: level}
+			rows[i] = store.Puzzle{ID: p.ID, FEN: p.FEN, Last: p.Last, Moves: p.Moves, Rating: p.Rating, Themes: p.Themes, Theme: theme, Level: level}
 		}
 		if _, err := c.Store.AddPuzzles(ctx, rows); err != nil {
 			return nil, err
@@ -274,7 +279,7 @@ func (c *Coach) puzzles(ctx context.Context, theme string, n int) ([]Item, error
 		if _, err := chess.ParseFEN(p.FEN); err != nil {
 			continue
 		}
-		out = append(out, Item{Kind: "puzzle", Puzzle: p.ID, FEN: p.FEN, Moves: p.Moves, Theme: theme, Name: t.Name, Tip: t.Tip,
+		out = append(out, Item{Kind: "puzzle", Puzzle: p.ID, FEN: p.FEN, Last: p.Last, Moves: p.Moves, Theme: theme, Name: t.Name, Tip: t.Tip,
 			Rating: p.Rating, Title: "Puzzle from Lichess"})
 	}
 	return out, nil

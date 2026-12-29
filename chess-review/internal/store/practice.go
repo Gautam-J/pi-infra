@@ -186,6 +186,7 @@ type Drill struct {
 	Opponent string
 	PlayedAt time.Time
 	Stage    int
+	Last     *string // the move before, nil at the start of a game
 }
 
 // Drills returns own positions that are due, the ones to repeat first, then
@@ -193,8 +194,9 @@ type Drill struct {
 func (s *Store) Drills(ctx context.Context, theme string, today time.Time, limit int) ([]Drill, error) {
 	rows, err := s.pool.Query(ctx, `
 		select m.game_id, m.ply, m.theme, v.fen_before, v.color, v.san, v.best_uci, v.line, v.comment,
-			case when g.my_color = 'white' then g.black else g.white end, g.played_at, m.stage
+			case when g.my_color = 'white' then g.black else g.white end, g.played_at, m.stage, b.uci
 		from chess.mistakes m join chess.moves v on v.game_id = m.game_id and v.ply = m.ply join chess.games g on g.id = m.game_id
+		left join chess.moves b on b.game_id = m.game_id and b.ply = m.ply - 1
 		where m.drill and v.best_uci is not null and v.best_uci <> v.uci and ($1 = '' or m.theme = $1) and (m.due_on is null or m.due_on <= $2::date)
 		order by m.due_on nulls last, m.loss * case when g.played_at > now() - interval '180 days' then 2 else 1 end desc, m.game_id, m.ply
 		limit $3`, theme, today.Format(time.DateOnly), limit)
@@ -208,6 +210,7 @@ func (s *Store) Drills(ctx context.Context, theme string, today time.Time, limit
 type Puzzle struct {
 	ID     string
 	FEN    string
+	Last   string
 	Moves  []string
 	Rating int
 	Themes []string
@@ -218,8 +221,8 @@ type Puzzle struct {
 // AddPuzzles stores puzzles and returns how many are new.
 func (s *Store) AddPuzzles(ctx context.Context, puzzles []Puzzle) (added int, err error) {
 	for _, p := range puzzles {
-		tag, err := s.pool.Exec(ctx, `insert into chess.puzzles (id, fen, moves, rating, themes, theme, level) values ($1, $2, $3, $4, $5, $6, $7)
-			on conflict (id) do nothing`, p.ID, p.FEN, p.Moves, p.Rating, p.Themes, p.Theme, p.Level)
+		tag, err := s.pool.Exec(ctx, `insert into chess.puzzles (id, fen, last_uci, moves, rating, themes, theme, level) values ($1, $2, $3, $4, $5, $6, $7, $8)
+			on conflict (id) do nothing`, p.ID, p.FEN, p.Last, p.Moves, p.Rating, p.Themes, p.Theme, p.Level)
 		if err != nil {
 			return added, err
 		}
@@ -231,7 +234,7 @@ func (s *Store) AddPuzzles(ctx context.Context, puzzles []Puzzle) (added int, er
 // FreshPuzzles returns puzzles of a theme and level that he has not tried,
 // or that he failed more than a week ago.
 func (s *Store) FreshPuzzles(ctx context.Context, theme, level string, limit int) ([]Puzzle, error) {
-	rows, err := s.pool.Query(ctx, `select p.id, p.fen, p.moves, p.rating, p.themes, p.theme, p.level from chess.puzzles p
+	rows, err := s.pool.Query(ctx, `select p.id, p.fen, p.last_uci, p.moves, p.rating, p.themes, p.theme, p.level from chess.puzzles p
 		where $1 = any(p.themes) and p.level = $2 and not exists (select 1 from chess.attempts a
 			where a.puzzle_id = p.id and (a.solved or a.at > now() - interval '7 days'))
 		order by p.rating / 50, p.id limit $3`, theme, level, limit)

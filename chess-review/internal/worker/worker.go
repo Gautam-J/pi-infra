@@ -51,6 +51,8 @@ type Worker struct {
 	Budget   review.Budget
 	Limits   Limits
 	Every    time.Duration
+	// EngineRetry is the wait after the engine did not start; 0 is a minute.
+	EngineRetry time.Duration
 
 	sync chan struct{}
 	wake chan struct{}
@@ -140,7 +142,17 @@ func (w *Worker) importFrom(ctx context.Context, a Account) error {
 // idle is how long the engine stays in memory without work.
 const idle = 2 * time.Minute
 
-var errPreempted = errors.New("a review that was asked for goes first")
+var (
+	errPreempted = errors.New("a review that was asked for goes first")
+	errNoEngine  = errors.New("the engine does not start")
+)
+
+func (w *Worker) engineRetry() time.Duration {
+	if w.EngineRetry > 0 {
+		return w.EngineRetry
+	}
+	return time.Minute
+}
 
 func (w *Worker) reviewLoop(ctx context.Context) {
 	if err := w.Store.RequeueAll(ctx); err != nil {
@@ -172,8 +184,10 @@ func (w *Worker) reviewLoop(ctx context.Context) {
 		if e == nil {
 			if e, err = engine.Start(ctx, w.Engine); err != nil {
 				e = nil
-				w.finish(ctx, job, err)
-				wait(ctx, 10*time.Second)
+				// That is no fault of the game: it keeps its place in the queue.
+				slog.Error("the engine does not start", "err", err)
+				w.finish(ctx, job, errNoEngine)
+				wait(ctx, w.engineRetry())
 				continue
 			}
 		}
@@ -199,7 +213,7 @@ func (w *Worker) finish(ctx context.Context, job *store.Job, failure error) {
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	var err error
-	if ctx.Err() != nil || errors.Is(failure, errPreempted) {
+	if ctx.Err() != nil || errors.Is(failure, errPreempted) || errors.Is(failure, errNoEngine) {
 		err = w.Store.Requeue(c, job.GameID)
 	} else {
 		slog.Error("review failed", "game", job.GameID, "err", failure)

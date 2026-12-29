@@ -135,6 +135,8 @@ func (in *Input) comment(i int, m *Move, evals []*Eval, opening openings.Opening
 		return fmt.Sprintf("Loses %s after %s. %s", material(-playedSwing), in.numbered(i+1, m.Reply[0]), best)
 	case bestSwing >= 1 && bestSwing > playedSwing:
 		return fmt.Sprintf("Misses a chance to win %s with %s.", material(bestSwing-playedSwing), in.numbered(i, m.BestSAN))
+	case m.Label == Miss:
+		return "Lets the opponent's last mistake go unpunished. " + best
 	case evals[i].WinFor(us) >= 60:
 		return "Lets part of the advantage go. " + best
 	case evals[i+1].WinFor(us) >= 45:

@@ -302,3 +302,16 @@ func TestLimits(t *testing.T) {
 		t.Error("it waits where nothing can be read")
 	}
 }
+
+func TestNoEngineKeepsTheQueue(t *testing.T) {
+	li, _, _, _ := sites(t)
+	db := store.New(testdb.New(t), map[string]string{"lichess": me})
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	w := &Worker{Store: db, Accounts: []Account{{"lichess", me, li}}, Engine: engine.Config{Path: "/no/engine"}, Every: time.Hour, EngineRetry: 10 * time.Millisecond}
+	w.Init()
+	w.Run(ctx)
+	if st, err := db.Status(context.Background()); err != nil || st.Queued != 8 || st.Failed != 0 {
+		t.Errorf("got %+v, %v", st, err)
+	}
+}

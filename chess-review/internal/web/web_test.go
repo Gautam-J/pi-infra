@@ -1,0 +1,167 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/Gautam-J/chess-review/internal/access"
+	"github.com/Gautam-J/chess-review/internal/coach"
+	"github.com/Gautam-J/chess-review/internal/lichess"
+	"github.com/Gautam-J/chess-review/internal/store"
+	"github.com/Gautam-J/chess-review/internal/testaccess"
+	"github.com/Gautam-J/chess-review/internal/testdb"
+)
+
+type fakeWorker struct{ synced, woken int }
+
+func (f *fakeWorker) SyncNow() { f.synced++ }
+func (f *fakeWorker) Wake()    { f.woken++ }
+
+type env struct {
+	t      *testing.T
+	url    string
+	access *testaccess.Access
+	worker *fakeWorker
+	store  *store.Store
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	// Lichess gives the real fork puzzles of testdata for each theme.
+	puzzles, err := os.ReadFile("../../testdata/puzzles-fork.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	li := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(puzzles) }))
+	t.Cleanup(li.Close)
+	e := &env{t: t, access: testaccess.New(t), worker: &fakeWorker{}, store: store.New(testdb.New(t), map[string]string{"lichess": "gautamj02"})}
+	s := httptest.NewServer(NewRouter(Deps{
+		Check:  access.NewCheck(e.access.Issuer, e.access.Audience),
+		Static: fstest.MapFS{"index.html": {Data: []byte("the app")}, "assets/a.js": {Data: []byte("js")}},
+		Store:  e.store, Worker: e.worker,
+		Coach: &coach.Coach{Store: e.store, Lichess: &lichess.Client{BaseURL: li.URL, HTTP: li.Client()}, Now: time.Now, Zone: time.UTC},
+	}))
+	t.Cleanup(s.Close)
+	e.url = s.URL
+	return e
+}
+
+func (e *env) do(method, path, body string, header ...string) (int, map[string]any) {
+	e.t.Helper()
+	req, _ := http.NewRequestWithContext(context.Background(), method, e.url+path, strings.NewReader(body))
+	req.Header.Set(testaccess.Header, e.access.Token())
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+func TestGuards(t *testing.T) {
+	e := setup(t)
+	for _, path := range []string{"/", "/api/status", "/assets/a.js"} {
+		if code, _ := e.do("GET", path, "", testaccess.Header, ""); code != http.StatusForbidden {
+			t.Errorf("%s without a token: %d", path, code)
+		}
+	}
+	if code, _ := e.do("POST", "/api/sync", "{}", "Sec-Fetch-Site", "cross-site"); code != http.StatusForbidden || e.worker.synced != 0 {
+		t.Errorf("a post of a different site: %d", code)
+	}
+	if code, _ := e.do("POST", "/api/sync", "{}", "Sec-Fetch-Site", "same-origin"); code != http.StatusAccepted || e.worker.synced != 1 {
+		t.Errorf("a post of the app: %d", code)
+	}
+	for path, want := range map[string]int{"/coach": 200, "/assets/none.js": 404, "/api/none": 404, "/api/games/7": 404, "/api/games/x": 404, "/api/practice?theme=none": 400} {
+		if code, _ := e.do("GET", path, ""); code != want {
+			t.Errorf("%s: %d, want %d", path, code, want)
+		}
+	}
+}
+
+func TestPasteAndReview(t *testing.T) {
+	e := setup(t)
+	send := func(pgn string) (int, map[string]any) {
+		body, _ := json.Marshal(map[string]string{"pgn": pgn})
+		return e.do("POST", "/api/games", string(body))
+	}
+	for _, bad := range []string{"", "hello there", "1. e4 e5 2. Ke3", "[White \"a\"]\n\n1. e4 *\n\n[White \"b\"]\n\n1. e5 *"} {
+		if code, out := send(bad); code != http.StatusBadRequest || out["error"] == "" {
+			t.Errorf("%q: %d %v", bad, code, out)
+		}
+	}
+	if st, _ := e.store.Status(context.Background()); st.Total != 0 {
+		t.Errorf("a broken text stored %d games", st.Total)
+	}
+	const pgn = "[White \"Someone\"]\n[Black \"GautamJ02\"]\n[Date \"2025.03.04\"]\n[Result \"0-1\"]\n\n1. f3 e5 2. g4 Qh4# 0-1"
+	code, out := send(pgn)
+	if code != http.StatusCreated || out["added"] != 1.0 || e.worker.woken != 1 {
+		t.Fatalf("got %d %v", code, out)
+	}
+	if code, out = send(pgn); code != http.StatusCreated || out["added"] != 0.0 {
+		t.Errorf("the same game again: %d %v", code, out)
+	}
+	code, g := e.do("GET", "/api/games/1", "")
+	if code != 200 || g["myColor"] != "black" || g["endedBy"] != "mate" || g["status"] != "queued" || len(g["plies"].([]any)) != 4 {
+		t.Errorf("got %d %v", code, g)
+	}
+	if code, list := e.do("GET", "/api/games?outcome=win&q=some", ""); code != 200 || list["total"] != 1.0 {
+		t.Errorf("the list: %d %v", code, list)
+	}
+	if code, list := e.do("GET", "/api/games?outcome=loss", ""); code != 200 || list["total"] != 0.0 {
+		t.Errorf("the lost ones: %d %v", code, list)
+	}
+	if code, _ := e.do("POST", "/api/games/1/review", "{}"); code != http.StatusAccepted {
+		t.Errorf("review: %d", code)
+	}
+	if code, _ := e.do("POST", "/api/games/99/review", "{}"); code != http.StatusNotFound {
+		t.Errorf("review of no game: %d", code)
+	}
+}
+
+func TestPractice(t *testing.T) {
+	e := setup(t)
+	if code, o := e.do("GET", "/api/coach", ""); code != 200 || len(o["focus"].([]any)) != 0 {
+		t.Fatalf("an empty coach: %d %v", code, o)
+	}
+	code, out := e.do("GET", "/api/practice?theme=fork", "")
+	items := out["items"].([]any)
+	if code != 200 || len(items) != 10 {
+		t.Fatalf("got %d with %d items", code, len(items))
+	}
+	first := items[0].(map[string]any)
+	id := first["puzzle"].(string)
+	if first["last"] == "" || len(first["moves"].([]any)) == 0 {
+		t.Errorf("got %v", first)
+	}
+	if code, _ := e.do("POST", "/api/practice/attempts", `{"puzzle":"`+id+`","solved":true,"spentMs":1200}`); code != http.StatusCreated {
+		t.Fatalf("attempt: %d", code)
+	}
+	_, out = e.do("GET", "/api/practice?theme=fork", "")
+	for _, i := range out["items"].([]any) {
+		if i.(map[string]any)["puzzle"] == id {
+			t.Error("a solved puzzle came back")
+		}
+	}
+	for body, want := range map[string]int{`{}`: 400, `{"puzzle":"nope","solved":true}`: 404, `{"gameId":1,"ply":2,"solved":true}`: 404, `{`: 400} {
+		if code, _ := e.do("POST", "/api/practice/attempts", body); code != want {
+			t.Errorf("%s: %d, want %d", body, code, want)
+		}
+	}
+}
