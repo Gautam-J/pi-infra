@@ -52,6 +52,7 @@ type Input struct {
 type Move struct {
 	Label    Label
 	Eval     Eval // after the move
+	BestEval Eval // before the move, with best play
 	Accuracy float64
 	// Loss is the chance to win that the move gave away, in points.
 	Loss    float64
@@ -193,7 +194,7 @@ func (in *Input) move(i int, evals []*Eval, inBook bool, done []Move) Move {
 	played := in.Game.Moves[i]
 	us := p.Turn()
 	before, after := evals[i].WinFor(us), evals[i+1].WinFor(us)
-	m := Move{Eval: *evals[i+1], Loss: max(0, before-after)}
+	m := Move{Eval: *evals[i+1], BestEval: *evals[i], Loss: max(0, before-after)}
 	cands := in.Positions[i]
 	if len(cands) > 0 && len(cands[0].Line) > 0 {
 		m.Best = cands[0].Line[0]
@@ -222,7 +223,7 @@ func (in *Input) move(i int, evals []*Eval, inBook bool, done []Move) Move {
 	switch {
 	case legal == 1:
 		m.Label = Forced
-	case inBook && m.Loss < mistakeLoss:
+	case inBook && !mates && m.Loss < mistakeLoss:
 		m.Label = Book
 	case hadMate && !hasMate && m.Loss < mistakeLoss && abs(evals[i].Mate) <= 5:
 		// Lichess counts a mate as +10, so a missed mate can cost nothing.

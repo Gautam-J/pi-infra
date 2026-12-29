@@ -99,8 +99,8 @@ func TestLabels(t *testing.T) {
 		{"an only move is great", input(t, "[FEN \"4k3/8/8/8/8/2p5/8/K7 w - - 0 1\"]\n\n1. Kb1 *",
 			[]string{"0 Kb1", "-900 Ka2"}, []string{"0 Kd7"}),
 			[]Label{Great}, "holds"},
-		{"a free piece is not great", input(t, "[FEN \"4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1\"]\n\n1. exd5 *",
-			[]string{"500 exd5", "-900 Kd2"}, []string{"500 Kd7"}),
+		{"a free piece is not great", input(t, "[FEN \"4k3/8/8/3q4/4P3/8/8/2K5 w - - 0 1\"]\n\n1. exd5 *",
+			[]string{"500 exd5", "-900 Kb1"}, []string{"500 Kd7"}),
 			[]Label{Best}, "first choice"},
 	} {
 		res := Run(c.in)

@@ -647,13 +647,11 @@ func (p *Position) recapture(s Square) int {
 	return max(0, p.Exchange(best))
 }
 
-// Null returns the position with the other side to move, to ask what the
-// opponent threatens. It fails when the side to move is in check.
-func (p *Position) Null() (Position, bool) {
-	if p.InCheck() {
-		return *p, false
-	}
+// Flip returns the position with the other side to move, to ask what that
+// side threatens. It works in check too: then the king can be "taken", so
+// use it only to look at other pieces.
+func (p *Position) Flip() Position {
 	q := *p
 	q.turn, q.ep = p.turn.Other(), NoSquare
-	return q, true
+	return q
 }

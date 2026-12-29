@@ -38,9 +38,9 @@ func material(n int) string {
 	return "a queen's worth of material"
 }
 
-// swing plays a line until nothing hangs and returns how the material of a
+// Swing plays a line until nothing hangs and returns how the material of a
 // color changed against the other's, in pawns.
-func swing(p *chess.Position, line []chess.Move, c chess.Color) int {
+func Swing(p *chess.Position, line []chess.Move, c chess.Color) int {
 	balance := func(q *chess.Position) int { return q.Material(c) - q.Material(c.Other()) }
 	pos, start, last := *p, balance(p), 0
 	for i, m := range line {
@@ -124,11 +124,11 @@ func (in *Input) comment(i int, m *Move, evals []*Eval, opening openings.Opening
 			return fmt.Sprintf("Mate in %d was there, starting with %s.", n, m.BestSAN)
 		}
 	}
-	bestSwing := swing(p, in.Positions[i][0].Line, us)
+	bestSwing := Swing(p, in.Positions[i][0].Line, us)
 	got := p.Captured(played.Move).Kind().Value()
 	playedSwing := got
 	if len(in.Positions[i+1]) > 0 {
-		playedSwing += swing(after, in.Positions[i+1][0].Line, us)
+		playedSwing += Swing(after, in.Positions[i+1][0].Line, us)
 	}
 	switch {
 	case playedSwing <= -1 && playedSwing < bestSwing && len(m.Reply) > 0:

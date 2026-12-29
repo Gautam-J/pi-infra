@@ -1,6 +1,7 @@
 package chess
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -32,6 +33,10 @@ var (
 	moveNum  = regexp.MustCompile(`^\d+\.*`)
 	setStart = "FEN"
 )
+
+// ErrNoMoves comes with a game whose PGN has tags at most: one that ended
+// before the first move, or a text that is no PGN.
+var ErrNoMoves = errors.New("the PGN has no moves")
 
 // SplitPGN cuts a text into its games. A game starts at a tag line that
 // comes after moves, so a text without any tag is one game.
@@ -160,7 +165,7 @@ func ParsePGN(text string) (*Game, error) {
 		}
 	}
 	if len(g.Moves) == 0 {
-		return nil, fmt.Errorf("the PGN has no moves")
+		return g, ErrNoMoves
 	}
 	return g, nil
 }
