@@ -91,7 +91,7 @@ func mateMotif(p *chess.Position, line []chess.Move, mate int) string {
 	case 3:
 		return "mateIn3"
 	}
-	return "mate"
+	return "mateIn4"
 }
 
 // worth is the value of a target; the king is worth more than all.

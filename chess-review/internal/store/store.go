@@ -22,6 +22,12 @@ import (
 // ErrNotFound is the error for a row that does not exist.
 var ErrNotFound = errors.New("not found")
 
+// BadGameError says why a PGN cannot be read.
+type BadGameError struct{ err error }
+
+func (e *BadGameError) Error() string { return e.err.Error() }
+func (e *BadGameError) Unwrap() error { return e.err }
+
 // Priorities of the review queue.
 const (
 	Backlog = 0
@@ -90,7 +96,7 @@ func (s *Store) colorOf(source, white, black string) *string {
 func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id int64, added bool, err error) {
 	g, parseErr := chess.ParsePGN(in.PGN)
 	if parseErr != nil && !errors.Is(parseErr, chess.ErrNoMoves) {
-		return 0, false, parseErr
+		return 0, false, &BadGameError{parseErr}
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\n%s\n%s\n", g.Start.FEN(), strings.ToLower(in.White), strings.ToLower(in.Black))
