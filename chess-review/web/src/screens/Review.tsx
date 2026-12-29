@@ -2,14 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { api, type Color, type Detail, type LabelName, type Ply } from '../api'
+import { api, type Color, type Detail, type Insights, type LabelName, type Ply, type SideNotes } from '../api'
 import { Back } from '../components/Back'
 import { Board } from '../components/Board'
 import { EvalGraph } from '../components/EvalGraph'
+import { Material } from '../components/Material'
+import { SoundSwitch } from '../components/SoundSwitch'
+import { TimeGraph } from '../components/TimeGraph'
 import { Badge, labelOrder, labels } from '../labels'
 import { bad, clock, dateText, evalText, keyMoves, moveNumber, resultText, sourceName, speedText, spent } from '../lib'
+import { play, playMove } from '../sound'
 
-interface Side { kind: 'line'; ply: number; fens: string[]; sans: string[]; ucis: string[]; at: number }
+interface Side { kind: 'line'; reply?: boolean; ply: number; fens: string[]; sans: string[]; ucis: string[]; at: number }
 interface Retry { kind: 'retry'; ply: number; state: 'try' | 'wrong' | 'right'; round: number; played?: string }
 
 function playLine(fen: string, sans: string[]): Pick<Side, 'fens' | 'sans' | 'ucis'> {
@@ -49,6 +53,8 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const [side, setSide] = useState<Side | Retry | null>(null)
   const [flip, setFlip] = useState(false)
   const [tab, setTab] = useState<'report' | 'moves'>(ply ? 'moves' : 'report')
+  const [graph, setGraph] = useState<'win' | 'time'>('win')
+  const timed = g.plies.some((p) => p.spentMs !== null)
   const mine = g.myColor
   const orientation: Color = (mine === 'black') !== flip ? 'black' : 'white'
   const reviewed = g.plies.some((p) => p.label)
@@ -57,18 +63,29 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const marks = useMemo(() => keyMoves(g.plies, mine, g.turningPly), [g, mine])
   const fenAt = (p: number) => (p > 0 ? g.plies[p - 1].fen : g.startFen)
 
-  const goTo = useCallback((p: number) => {
+  const goTo = useCallback((p: number, quiet?: boolean) => {
     setSide(null)
     const to = Math.max(0, Math.min(n, p))
+    // Forward has the sound of the move. A step back is a plain one.
+    if (!quiet && to !== ply) {
+      if (to > ply) playMove(g.plies[to - 1].san, to === n)
+      else play('move')
+    }
     if (to > 0) setTab('moves')
     setParams(to ? { ply: String(to) } : {}, { replace: true })
-  }, [n, setParams])
+  }, [n, ply, g, setParams])
+
+  const walk = (s: Side, at: number) => {
+    if (at > 0) playMove(s.sans[at - 1])
+    else play('move')
+    setSide({ ...s, at })
+  }
 
   const step = useCallback((d: number) => {
     if (side?.kind === 'line') {
       const at = side.at + d
       if (at < 0) goTo(side.ply)
-      else setSide({ ...side, at: Math.min(at, side.sans.length) })
+      else if (at <= side.sans.length) walk(side, at)
       return
     }
     goTo(ply + d)
@@ -84,12 +101,20 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
     return () => window.removeEventListener('keydown', onKey)
   }, [step, goTo, n])
 
-  const showLine = () => cur && setSide({ kind: 'line', ply, at: 1, ...playLine(fenAt(ply - 1), cur.line) })
-  const retry = () => setSide({ kind: 'retry', ply, state: 'try', round: 0 })
+  // On a phone the card stands below the board: bring the board back.
+  const lookUp = () => window.scrollTo({ top: 0, behavior: 'smooth' })
+  const showLine = () => { if (!cur) return; lookUp(); walk({ kind: 'line', ply, at: 1, ...playLine(fenAt(ply - 1), cur.line) }, 1) }
+  const showReply = () => { if (!cur) return; lookUp(); walk({ kind: 'line', reply: true, ply, at: 1, ...playLine(cur.fen, cur.reply) }, 1) }
+  const retry = () => { lookUp(); setSide({ kind: 'retry', ply, state: 'try', round: 0 }) }
   const tryMove = (uci: string) => {
     if (side?.kind !== 'retry' || !cur) return
     const right = uci.slice(0, 4) === cur.bestUci?.slice(0, 4)
       || (uci.slice(0, 4) === cur.secondUci?.slice(0, 4) && (cur.secondLoss ?? 99) < 2)
+    if (right) {
+      const m = new Chess(fenAt(ply - 1)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: 'q' })
+      playMove(m.san)
+      play('solved', 0.15)
+    } else play('wrong')
     setSide({ ...side, state: right ? 'right' : 'wrong', round: side.round + 1, played: uci })
   }
 
@@ -98,8 +123,8 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   let arrows: { uci: string; brush: 'best' | 'played' }[] = []
   if (side?.kind === 'line') {
     fen = side.fens[side.at]
-    last = side.at ? side.ucis[side.at - 1] : null
-    badge = side.at === 1 ? 'best' : null
+    last = side.at ? side.ucis[side.at - 1] : side.reply ? cur!.uci : null
+    badge = side.at === 1 && !side.reply ? 'best' : side.at === 0 && side.reply ? cur!.label! : null
   } else if (side?.kind === 'retry') {
     fen = fenAt(ply - 1)
     last = null
@@ -121,11 +146,12 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <b>{resultText(g)}</b>
           <small>{[dateText(g.playedAt), speedText(g)].filter(Boolean).join(', ')}</small>
         </div>
+        <SoundSwitch />
         {g.url && <a className="quiet button" href={g.url} target="_blank" rel="noreferrer">{sourceName[g.source]}</a>}
       </div>
 
       <div className="stage">
-        <Player g={g} color={top} ply={ply} />
+        <Player g={g} color={top} ply={ply} fen={fen} />
         <div className="board-row">
           <div className={`evalbar ${orientation}`} aria-hidden="true">
             <i style={{ height: `${shownWin ?? 50}%` }} />
@@ -135,7 +161,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
             onMove={side?.kind === 'retry' && side.state !== 'right' ? tryMove : undefined}
             round={side?.kind === 'retry' ? side.round : 0} />
         </div>
-        <Player g={g} color={orientation} ply={ply} />
+        <Player g={g} color={orientation} ply={ply} fen={fen} />
       </div>
 
       <div className="panel">
@@ -148,15 +174,24 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <button aria-label="Turn the board" onClick={() => setFlip(!flip)}>⇅</button>
         </div>
 
-        {reviewed && <EvalGraph plies={g.plies} ply={ply} marks={marks} turning={g.turningPly} mine={mine} blackFirst={blackFirst} onPick={goTo} />}
+        {reviewed && timed && (
+          <div className="graph-pick" role="group" aria-label="Graph">
+            <button aria-pressed={graph === 'win'} onClick={() => setGraph('win')}>Who stands better</button>
+            <button aria-pressed={graph === 'time'} onClick={() => setGraph('time')}>Time for each move</button>
+          </div>
+        )}
+        {reviewed && (graph === 'win' || !timed
+          ? <EvalGraph plies={g.plies} ply={ply} marks={marks} turning={g.turningPly} mine={mine} blackFirst={blackFirst} onPick={(p) => goTo(p, true)} />
+          : <TimeGraph plies={g.plies} ply={ply} mine={mine ?? 'white'} blackFirst={blackFirst} onPick={goTo} />)}
+        {reviewed && timed && graph === 'time' && <p className="fine">{mine ? 'Your' : "White's"} moves go up, {mine ? 'theirs' : "Black's"} go down. A colored bar is a big mistake.</p>}
 
         {side?.kind === 'line' && (
           <div className="bubble">
-            <Badge label="best" size={30} />
+            <Badge label={side.reply ? cur!.label! : 'best'} size={30} />
             <div>
-              <b>The engine's line</b>
+              <b>{side.reply ? `What ${cur!.san} allows` : "The engine's line"}</b>
               <p className="line">{side.sans.map((s, i) => (
-                <button key={i} aria-pressed={i + 1 === side.at} onClick={() => setSide({ ...side, at: i + 1 })}>{s}</button>
+                <button key={i} aria-pressed={i + 1 === side.at} onClick={() => walk(side, i + 1)}>{s}</button>
               ))}</p>
               <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
             </div>
@@ -175,7 +210,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
             </div>
           </div>
         )}
-        {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onRetry={retry} />}
+        {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onReply={showReply} onRetry={retry} />}
 
         {!reviewed && <Waiting g={g} onReview={onReview} asked={asked} />}
 
@@ -191,7 +226,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   )
 }
 
-function Player({ g, color, ply }: { g: Detail; color: Color; ply: number }) {
+function Player({ g, color, ply, fen }: { g: Detail; color: Color; ply: number; fen: string }) {
   // The clock after the newest move of this side.
   let time: number | null = null
   for (let i = ply - 1; i >= 0; i--) if (g.plies[i].color === color) { time = g.plies[i].clockMs; break }
@@ -201,6 +236,7 @@ function Player({ g, color, ply }: { g: Detail; color: Color; ply: number }) {
     <div className="player">
       <i className={`side ${color}`} />
       <b>{g[color]}</b>{rating && <small>{rating}</small>}
+      <Material fen={fen} color={color} />
       {accuracy !== null && <span className="acc">{accuracy.toFixed(1)}%</span>}
       {time !== null && <time>{clock(time)}</time>}
     </div>
@@ -220,7 +256,7 @@ function Waiting({ g, onReview, asked }: { g: Detail; onReview: () => void; aske
   )
 }
 
-function MoveCard({ g, cur, blackFirst, onLine, onRetry }: { g: Detail; cur: Ply; blackFirst: boolean; onLine: () => void; onRetry: () => void }) {
+function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail; cur: Ply; blackFirst: boolean; onLine: () => void; onReply: () => void; onRetry: () => void }) {
   const l = labels[cur.label!]
   const num = moveNumber(cur.ply - 1, blackFirst)
   const wrong = bad.includes(cur.label!)
@@ -239,6 +275,7 @@ function MoveCard({ g, cur, blackFirst, onLine, onRetry }: { g: Detail; cur: Ply
         {cur.line.length > 0 && cur.bestUci !== cur.uci && cur.label !== 'best' && (
           <div className="row">
             <button className="quiet" onClick={onLine}>Show the best line</button>
+            {wrong && cur.reply.length > 0 && <button className="quiet" onClick={onReply}>What it allows</button>}
             {wrong && <button className="quiet" onClick={onRetry}>Try again</button>}
           </div>
         )}
@@ -252,6 +289,10 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
   const right: Color = left === 'white' ? 'black' : 'white'
   const acc = (c: Color) => (c === 'white' ? g.whiteAccuracy : g.blackAccuracy)
   const site = (c: Color) => g.siteAccuracy[c === 'white' ? 0 : 1]
+  const mean = useQuery({
+    queryKey: ['insights', '', '', ''], queryFn: () => api<Insights>('/api/insights'), enabled: g.whiteAccuracy !== null && !!g.myColor,
+  }).data?.accuracy
+  const mine = g.myColor ? acc(g.myColor) : null
   const turn = g.turningPly ? g.plies[g.turningPly - 1] : null
   const num = turn && moveNumber(turn.ply - 1, blackFirst)
   if (g.whiteAccuracy === null && g.blackAccuracy === null) {
@@ -265,12 +306,36 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
           <div key={c}><small>{who(c)}</small><strong>{acc(c)?.toFixed(1) ?? '-'}</strong><small>accuracy</small></div>
         ))}
       </div>
+      {typeof mean === 'number' && mine !== null && (
+        <p className="against">{Math.abs(mine - mean) < 1 ? 'Right on your mean accuracy' : `${Math.abs(mine - mean).toFixed(0)} ${mine > mean ? 'above' : 'below'} your mean accuracy`} of {mean.toFixed(0)}</p>
+      )}
       {g.opening && <p className="opening"><small>{g.eco}</small> {g.opening}</p>}
+      {g.notes && g.notes.story.length > 0 && (
+        <section className="story"><h3>What happened</h3><p>{g.notes.story.join(' ')}</p></section>
+      )}
       {turn && num && (
         <button className="turn-card" onClick={() => goTo(turn.ply)}>
           <Badge label={turn.label!} size={26} />
           <span><small>The move that decided it</small><b>{num.n}{num.white ? '.' : '...'} {turn.san}</b> by {turn.color === g.myColor ? 'you' : g[turn.color]}. {turn.comment}</span>
         </button>
+      )}
+      {g.notes && g.notes.moments.length > 1 && (
+        <section>
+          <h3>The biggest swings</h3>
+          <ul className="moments">
+            {g.notes.moments.map((m) => {
+              const p = g.plies[m - 1], at = moveNumber(m - 1, blackFirst)
+              return (
+                <li key={m}><button onClick={() => goTo(m)}>
+                  <Badge label={p.label!} size={20} />
+                  <b>{at.n}{at.white ? '.' : '...'} {p.san}</b>
+                  <small>{who(p.color)}</small>
+                  <span>-{p.loss.toFixed(0)}%</span>
+                </button></li>
+              )
+            })}
+          </ul>
+        </section>
       )}
       <table className="counts">
         <thead><tr><th>{who(left)}</th><th className="sr">Label</th><th>{who(right)}</th></tr></thead>
@@ -296,12 +361,38 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
           ))}
         </tbody>
       </table>
+      {g.notes && <Figures left={g.notes[left]} right={g.notes[right]} names={[who(left), who(right)]} goTo={goTo} />}
       <p className="fine">
         Accuracy by the Lichess formula{g.engine && `, from ${g.engine}`}.
         {site(left) !== null && ` ${sourceName[g.source]} itself says ${site(left)?.toFixed(0)} for ${g.myColor ? 'you' : g[left]} and ${site(right)?.toFixed(0) ?? '-'} for ${g[right]}.`}
         {' '}<button className="link" onClick={onReview} disabled={asked}>Review it again</button>
       </p>
     </div>
+  )
+}
+
+/** More figures of both sides, with the same columns as the labels. */
+function Figures({ left, right, names, goTo }: { left: SideNotes; right: SideNotes; names: string[]; goTo: (p: number) => void }) {
+  const rows: [string, (s: SideNotes) => string | null, ((s: SideNotes) => number)?][] = [
+    ['Moves close to the best', (s) => `${s.accurate.toFixed(0)}%`],
+    ['Average loss, centipawns', (s) => s.acpl?.toFixed(0) ?? null],
+    ['Mistakes punished', (s) => (s.gifts.tries ? `${s.gifts.hits} of ${s.gifts.tries}` : null)],
+    ['Part of the game ahead', (s) => `${s.ahead.toFixed(0)}%`],
+    ['Best chance to win', (s) => (s.peakPly ? `${s.peak.toFixed(0)}%` : null), (s) => s.peakPly],
+    ['Average time for a move', (s) => (s.avgMs === null ? null : spent(s.avgMs))],
+    ['Longest think', (s) => (s.longestMs === null ? null : spent(s.longestMs)), (s) => s.longestPly],
+  ]
+  return (
+    <table className="counts figures">
+      <caption>More figures</caption>
+      <thead><tr><th>{names[0]}</th><th className="sr">Figure</th><th>{names[1]}</th></tr></thead>
+      <tbody>
+        {rows.filter(([, f]) => f(left) ?? f(right)).map(([name, f, to]) => {
+          const cell = (s: SideNotes) => (to && to(s) && f(s) ? <button className="link" onClick={() => goTo(to(s))}>{f(s)}</button> : f(s) ?? '-')
+          return <tr key={name}><td>{cell(left)}</td><td className="label">{name}</td><td>{cell(right)}</td></tr>
+        })}
+      </tbody>
+    </table>
   )
 }
 

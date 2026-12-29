@@ -63,6 +63,23 @@ export function keyMoves(plies: Ply[], mine: Color | null, turning: number | nul
     .map((p) => p.ply)
 }
 
+type Role = 'q' | 'r' | 'b' | 'n' | 'p'
+const worth: Record<Role, number> = { q: 9, r: 5, b: 3, n: 3, p: 1 }
+
+/** The pieces that a side has more of than the other, and its lead in points. */
+export function material(fen: string, color: Color): { ahead: Role[]; points: number } {
+  const board = fen.split(' ')[0]
+  const count = (c: string) => board.split(c).length - 1
+  const ahead: Role[] = []
+  let points = 0
+  for (const r of ['q', 'r', 'b', 'n', 'p'] as const) {
+    const d = (count(r.toUpperCase()) - count(r)) * (color === 'white' ? 1 : -1)
+    points += d * worth[r]
+    for (let i = 0; i < d; i++) ahead.push(r)
+  }
+  return { ahead, points }
+}
+
 export function mean(values: (number | null | undefined)[]): number | null {
   const v = values.filter((x): x is number => typeof x === 'number')
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null

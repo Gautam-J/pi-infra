@@ -187,6 +187,71 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .moves button small { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 400; }
 .moves button[aria-current='true'] { background: var(--bg3); }
 
+.icon-button { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; }
+.icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button[aria-pressed='false'] { color: var(--fg3); }
+.material { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.material .cg-wrap { display: inline-flex; width: auto; height: 16px; }
+.material piece { position: static; width: 16px; height: 16px; margin-right: -6px; background-size: cover; }
+.material small { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.graph-pick { display: flex; gap: 6px; margin-bottom: 8px; }
+.graph-pick button { min-height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; color: var(--fg2); }
+.graph-pick button[aria-pressed='true'] { background: var(--bg3); color: var(--fg); font-weight: 600; }
+.bar-mine { fill: #cdbb95; }
+.bar-theirs { fill: #8b8171; }
+.graph + .fine { margin-top: 6px; }
+.report h3, .page h3 { font: 600 17px/1.3 var(--serif); margin: 20px 0 6px; }
+.against { text-align: center; font-size: 14px; color: var(--fg2); }
+.story { margin-bottom: 16px; }
+.report .story h3 { margin-top: 4px; }
+.moments button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; text-align: left; border-bottom: 1px solid var(--bg2); }
+.moments b { font-variant-numeric: tabular-nums; }
+.moments span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.moments small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figures caption { font: 600 17px var(--serif); padding: 12px 0 6px; }
+.figures td { font-size: 15px; height: 38px; }
+.figures td.label { text-align: center; white-space: normal; font-size: 14px; color: var(--fg2); }
+.figures td button.link { font-size: 15px; }
+
+/* Insights */
+.selects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.selects select { min-width: 0; min-height: 44px; font: inherit; letter-spacing: -.01em; color: inherit; background: var(--bg1); border: 1px solid var(--bg3); border-radius: 10px; padding: 0 20px 0 9px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, var(--fg2) 50%), linear-gradient(-45deg, transparent 50%, var(--fg2) 50%); background-size: 6px 6px; background-position: right 13px center, right 8px center; background-repeat: no-repeat; }
+.basis { font-size: 14px; color: var(--fg2); margin-top: 12px; }
+.page > section.findings { margin-top: 24px; }
+.findings li { padding: 14px 0; border-bottom: 1px solid var(--bg2); }
+.findings li > b { font: 600 18px/1.3 var(--serif); color: var(--orange); }
+.findings li.good > b { color: var(--green); }
+.findings li p { margin-top: 3px; }
+.findings .row { margin-top: 4px; font-size: 14px; gap: 2px 16px; }
+.findings .row .link { display: inline-flex; align-items: center; min-height: 40px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; margin: 22px 0 8px; }
+.tiles > div { padding: 0 6px; }
+.tiles div + div { border-left: 1px solid var(--bg3); }
+.tiles strong { display: block; font: 600 28px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+.tiles small { display: block; line-height: 1.25; text-wrap: balance; }
+.switch.four { grid-template-columns: repeat(4, 1fr); position: sticky; top: 0; z-index: 10; background: var(--bg); scroll-margin-top: 0; }
+.chips.first { margin-top: 0; margin-bottom: 12px; }
+.rows li { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 9px 0; }
+.rows b { font-variant-numeric: tabular-nums; }
+.rows .meter, .rows .wdl { grid-column: 1 / -1; }
+.rows .meter { height: 8px; border-radius: 4px; }
+.rows .meter i { background: var(--orange); border-radius: 0 4px 4px 0; }
+.rows small { grid-column: 1 / -1; }
+.rows .thin { color: var(--fg2); }
+.wdl { display: flex; gap: 2px; height: 10px; }
+.wdl i { flex-basis: 0; min-width: 2px; }
+.wdl i:first-child { border-radius: 4px 0 0 4px; }
+.wdl i:last-child { border-radius: 0 4px 4px 0; }
+.wdl i:only-child { border-radius: 4px; }
+.wdl .w { background: var(--green); }
+.wdl .d { background: var(--fg3); }
+.wdl .l { background: var(--red); }
+.slips a { display: block; padding: 10px 0; border-bottom: 1px solid var(--bg2); }
+.slips span { display: block; font-size: 15px; }
+.label-list li { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.label-list b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.label-list small { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+
 /* Coach and practice */
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; background: var(--bg-green, #333e34); border-radius: 16px; }
 .page > section.hero { margin-top: 0; }
@@ -205,10 +270,8 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .trend text { fill: var(--fg2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .trend .grid { stroke: var(--bg3); }
 .trend .dot { fill: var(--fg3); }
+.trend .dot.on { fill: var(--fg); stroke: var(--bg); stroke-width: 2; }
 .trend .mean { fill: none; stroke: var(--green); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.phase-tiles { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; text-align: center; }
-.phase-tiles div + div { border-left: 1px solid var(--bg3); }
-.phase-tiles strong { display: block; font: 600 28px/1.2 var(--serif); }
 .habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
 .habit { display: grid; grid-template-columns: 124px 1fr; gap: 14px; align-items: center; }
 .habit span span, .habit b, .habit small { display: block; }
@@ -241,6 +304,7 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
   .review > .empty, .done { grid-column: 1 / -1; }
 }
 @media (hover: hover) {
+  .moments button:hover, .slips a:hover { background: var(--bg1); }
   .quiet:hover, .controls button:not(.next):hover:enabled, .moves button:hover { background: var(--bg5); }
   .game:hover b, .link:hover { color: #fbf1c7; }
 }

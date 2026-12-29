@@ -189,6 +189,20 @@ func TestReview(t *testing.T) {
 			t.Errorf("game %d: %+v", s.ID, g.Summary)
 		}
 	}
+	read, err := db.InsightGames(ctx)
+	if err != nil || len(read) != 8 {
+		t.Fatalf("%d games for the insights, %v", len(read), err)
+	}
+	for i, g := range read {
+		if !g.Reviewed || g.Accuracy == nil || len(g.Moves) != g.Plies || len(g.Phases) == 0 || g.BaseMS == 0 || (i > 0 && g.PlayedAt.Before(read[i-1].PlayedAt)) {
+			t.Errorf("insight game %d: %+v", g.ID, g)
+		}
+		// The chance is his own, whatever his color: a won game ends high.
+		if end := g.Moves[len(g.Moves)-1].Win; g.EndedBy == "mate" && (end > 50) != (g.Outcome == "win") {
+			t.Errorf("game %d: %s by mate with a chance of %.0f", g.ID, g.Outcome, end)
+		}
+	}
+	before, _ := db.InsightsVersion(ctx)
 	weak, err := db.Weaknesses(ctx, 60)
 	if err != nil || len(weak) == 0 || len(weak[0].Examples) == 0 {
 		t.Fatalf("weaknesses: %v, %v", weak, err)
@@ -227,6 +241,9 @@ func TestReview(t *testing.T) {
 			t.Fatal("the second review did not end")
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+	if after, _ := db.InsightsVersion(ctx); after == before {
+		t.Error("the insights do not see the new review")
 	}
 	if back, _ := db.Drills(ctx, "", now.AddDate(0, 0, 1), 100); len(back) == 0 || back[0].Stage != 1 {
 		t.Error("the practice was lost with the new review")

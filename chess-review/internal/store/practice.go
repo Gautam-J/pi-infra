@@ -86,58 +86,6 @@ func (s *Store) Trend(ctx context.Context, games int) ([]GamePoint, error) {
 const outcome = `case when result = '1/2-1/2' then 'draw' when result = '*' then 'none'
 	when (result = '1-0') = (my_color = 'white') then 'win' else 'loss' end`
 
-// Pace compares the time he takes for good moves and for big mistakes.
-type Pace struct {
-	Moves        int      `json:"moves"`
-	Mistakes     int      `json:"mistakes"`
-	FastMistakes int      `json:"fastMistakes"`
-	AvgMS        *float64 `json:"avgMs"`
-	MistakeMS    *float64 `json:"mistakeMs"`
-}
-
-// FastMS is the limit under which a move counts as played fast.
-const FastMS = 5000
-
-// Pace reads the clock of his moves after the opening. A fast mistake is a
-// mistake, miss or blunder within FastMS with more than two minutes left.
-func (s *Store) Pace(ctx context.Context, games int) (p Pace, err error) {
-	err = s.pool.QueryRow(ctx, `with `+recentGames+`
-		select count(*), count(*) filter (where bad), count(*) filter (where bad and spent_ms < $2 and clock_ms > 120000),
-			avg(spent_ms)::float8, (avg(spent_ms) filter (where bad))::float8
-		from (select v.spent_ms, v.clock_ms, v.label in ('mistake', 'blunder', 'miss') as bad
-			from chess.moves v join recent r on r.id = v.game_id and r.my_color = v.color
-			where v.spent_ms is not null and v.label not in ('book', 'forced')) x`, games, FastMS).
-		Scan(&p.Moves, &p.Mistakes, &p.FastMistakes, &p.AvgMS, &p.MistakeMS)
-	return p, err
-}
-
-// OpeningStat sums up his games in one opening with one color.
-type OpeningStat struct {
-	Name     string   `json:"name"`
-	Color    string   `json:"color"`
-	Games    int      `json:"games"`
-	Wins     int      `json:"wins"`
-	Draws    int      `json:"draws"`
-	Losses   int      `json:"losses"`
-	Accuracy *float64 `json:"accuracy"` // of the opening phase
-}
-
-// Openings groups all his games by opening family and color. Accuracy comes
-// from the games that are reviewed.
-func (s *Store) Openings(ctx context.Context) ([]OpeningStat, error) {
-	rows, err := s.pool.Query(ctx, `select split_part(opening, ':', 1), my_color, count(*),
-			count(*) filter (where `+outcome+` = 'win'), count(*) filter (where `+outcome+` = 'draw'), count(*) filter (where `+outcome+` = 'loss'),
-			avg((select (p->'accuracy'->>(case when my_color = 'white' then 0 else 1 end))::float8
-				from jsonb_array_elements(r.phases) p where p->>'name' = 'opening' limit 1))
-		from chess.games g left join chess.reviews r on r.game_id = g.id
-		where my_color is not null and opening is not null and result <> '*'
-		group by 1, 2 order by 3 desc, 1`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[OpeningStat])
-}
-
 // Habit is a weak move that he played more than once in the same position.
 type Habit struct {
 	Color   string  `json:"color"`

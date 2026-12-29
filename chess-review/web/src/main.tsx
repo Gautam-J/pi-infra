@@ -6,6 +6,9 @@ import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './styles.css'
 import App from './App'
+import { listenForTaps } from './sound'
+
+listenForTaps()
 
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, retry: 1 } } })
 

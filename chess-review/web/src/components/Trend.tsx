@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import type { Overview } from '../api'
+import type { Point } from '../api'
 import { dateText, mean } from '../lib'
 
-/** Each dot is a game, the line is the mean of the last ten. */
-export function Trend({ games }: { games: Overview['trend'] }) {
+/** Each dot is a game. The line is the mean of the last ten, or joins the dots. */
+export function Trend({ points, label, unit = '', smooth }: { points: Point[]; label: string; unit?: string; smooth?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(340)
   const [hover, setHover] = useState<number | null>(null)
@@ -14,29 +14,36 @@ export function Trend({ games }: { games: Overview['trend'] }) {
     seen.observe(box.current!)
     return () => seen.disconnect()
   }, [])
-  const list = games.filter((g) => g.accuracy !== null)
-  const height = 150, left = 30, bottom = 6
-  const low = Math.max(0, Math.floor((Math.min(...list.map((g) => g.accuracy!)) - 3) / 10) * 10)
-  const x = (i: number) => left + 6 + (list.length > 1 ? (i / (list.length - 1)) * (width - left - 14) : 0)
-  const y = (a: number) => 8 + (1 - (a - low) / (100 - low)) * (height - bottom - 8)
-  const line = list.map((_, i) => `${x(i).toFixed(1)},${y(mean(list.slice(Math.max(0, i - 9), i + 1).map((g) => g.accuracy))!).toFixed(1)}`).join(' ')
-  const ticks = [100, (100 + low) / 2, low]
+  const height = 150, left = 34, bottom = 6
+  const values = points.map((p) => p.value)
+  const min = Math.min(...values), max = Math.max(...values)
+  const grid = max - min > 400 ? 200 : max - min > 150 ? 100 : max - min > 60 ? 50 : 10
+  const low = Math.floor(min / grid) * grid
+  const high = Math.max(low + grid, Math.ceil(max / grid) * grid)
+  const x = (i: number) => left + 6 + (points.length > 1 ? (i / (points.length - 1)) * (width - left - 14) : (width - left) / 2)
+  const y = (v: number) => 8 + (1 - (v - low) / (high - low)) * (height - bottom - 16)
+  const line = points.map((_, i) => `${x(i).toFixed(1)},${y(smooth ? mean(values.slice(Math.max(0, i - 9), i + 1))! : values[i]).toFixed(1)}`).join(' ')
   const near = (clientX: number) => {
     const at = clientX - box.current!.getBoundingClientRect().left
-    return list.reduce((best, _, i) => (Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best), 0)
+    return points.reduce((best, _, i) => (Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best), 0)
   }
-  const tip = hover !== null ? list[hover] : null
+  const tip = hover !== null ? points[hover] : null
   return (
     <div className="trend" ref={box} onPointerMove={(e) => setHover(near(e.clientX))} onPointerLeave={() => setHover(null)}
-      onClick={(e) => { const g = list[near(e.clientX)]; if (g) go(`/games/${g.id}`) }}>
-      <svg width={width} height={height} role="img" aria-label={`Accuracy of your last ${list.length} games`}>
-        {ticks.map((t) => <g key={t}><line x1={left} x2={width} y1={y(t)} y2={y(t)} className="grid" /><text x={left - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
-        {list.map((g, i) => <circle key={g.id} cx={x(i)} cy={y(g.accuracy!)} r={hover === i ? 5 : 3} className="dot" />)}
+      onClick={(e) => go(`/games/${points[near(e.clientX)].gameId}`)}>
+      <svg width={width} height={height} role="img" aria-label={`${label}, from ${Math.round(values[0])} to ${Math.round(values.at(-1)!)}`}>
+        {[high, (high + low) / 2, low].map((t) => (
+          <g key={t}><line x1={left} x2={width} y1={y(t)} y2={y(t)} className="grid" /><text x={left - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>
+        ))}
+        {(smooth || points.length < 25) && points.map((p, i) => <circle key={p.gameId} cx={x(i)} cy={y(p.value)} r={3} className="dot" />)}
         <polyline points={line} className="mean" />
+        {hover !== null && <circle cx={x(hover)} cy={y(values[hover])} r={5} className="dot on" />}
       </svg>
-      {tip && <div className="graph-tip" style={{ left: `clamp(80px, ${x(hover!)}px, calc(100% - 80px))` }}>
-        {dateText(tip.playedAt)} <b>{tip.accuracy!.toFixed(0)}%</b> {{ win: 'won', loss: 'lost', draw: 'drew' }[tip.outcome]}
-      </div>}
+      {tip && (
+        <div className="graph-tip" style={{ left: `clamp(84px, ${x(hover!)}px, calc(100% - 84px))` }}>
+          {dateText(tip.playedAt)} <b>{Math.round(tip.value)}{unit}</b> {{ win: 'won', loss: 'lost', draw: 'drew' }[tip.outcome]}
+        </div>
+      )}
     </div>
   )
 }

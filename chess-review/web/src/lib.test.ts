@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { clock, evalText, moveNumber, outcome, resultText, spent } from './lib'
+import { clock, evalText, material, moveNumber, outcome, resultText, spent } from './lib'
+import { soundOf } from './sound'
 
 describe('evalText', () => {
   it.each([
@@ -21,4 +22,16 @@ it('names results from his side', () => {
   expect(outcome({ result: '0-1', myColor: 'black' })).toBe('win')
   expect(resultText({ result: '1-0', myColor: 'black', endedBy: 'time' })).toBe('You lost on time')
   expect(resultText({ result: '1-0', myColor: null, endedBy: 'mate' })).toBe('White won by checkmate')
+})
+
+it('counts what a side is ahead by', () => {
+  // White has a rook for a bishop and a pawn.
+  const fen = '4k3/pp3b2/8/8/8/8/P6R/4K3 b - - 0 1'
+  expect(material(fen, 'white')).toEqual({ ahead: ['r'], points: 1 })
+  expect(material(fen, 'black')).toEqual({ ahead: ['b', 'p'], points: -1 })
+})
+
+it('gives each move its sound', () => {
+  expect(['e4', 'Nxe5', 'O-O', 'O-O-O+', 'Bb5+', 'exd8=Q+', 'Qxf7#'].map(soundOf)).toEqual(
+    ['move', 'capture', 'castle', 'check', 'check', 'promote', 'end'])
 })

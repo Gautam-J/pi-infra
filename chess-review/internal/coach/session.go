@@ -69,8 +69,6 @@ type Focus struct {
 type Overview struct {
 	Focus    []Focus             `json:"focus"`
 	Trend    []store.GamePoint   `json:"trend"`
-	Pace     store.Pace          `json:"pace"`
-	Openings []store.OpeningStat `json:"openings"`
 	Habits   []store.Habit       `json:"habits"`
 	Practice store.PracticeStats `json:"practice"`
 }
@@ -101,12 +99,6 @@ func (c *Coach) Overview(ctx context.Context) (o Overview, err error) {
 		o.Focus = append(o.Focus, Focus{Weakness: w, Name: t.Name, Tip: t.Tip, Level: level})
 	}
 	if o.Trend, err = c.Store.Trend(ctx, Window); err != nil {
-		return o, err
-	}
-	if o.Pace, err = c.Store.Pace(ctx, Window); err != nil {
-		return o, err
-	}
-	if o.Openings, err = c.Store.Openings(ctx); err != nil {
 		return o, err
 	}
 	if o.Habits, err = c.Store.Habits(ctx); err != nil {

@@ -12,6 +12,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -19,6 +20,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/access"
 	"github.com/Gautam-J/chess-review/internal/chess"
 	"github.com/Gautam-J/chess-review/internal/coach"
+	"github.com/Gautam-J/chess-review/internal/insights"
 	"github.com/Gautam-J/chess-review/internal/store"
 )
 
@@ -43,12 +45,39 @@ const (
 	pageSize = 30
 )
 
-type api struct{ Deps }
+type api struct {
+	Deps
+	cache insightCache
+}
+
+// insightCache keeps the games in memory until a new game or review comes.
+type insightCache struct {
+	mu      sync.Mutex
+	version string
+	games   []*insights.Game
+}
+
+func (a *api) insightGames(ctx context.Context) ([]*insights.Game, error) {
+	a.cache.mu.Lock()
+	defer a.cache.mu.Unlock()
+	v, err := a.Store.InsightsVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if a.cache.games == nil || v != a.cache.version {
+		games, err := a.Store.InsightGames(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a.cache.games, a.cache.version = games, v
+	}
+	return a.cache.games, nil
+}
 
 // NewRouter returns the handler of the service. Cloudflare Access guards
 // every route, and a write must come from a page of the app itself.
 func NewRouter(d Deps) http.Handler {
-	a := &api{d}
+	a := &api{Deps: d}
 	r := chi.NewRouter()
 	r.Get("/api/status", a.status)
 	r.Post("/api/sync", a.sync)
@@ -56,6 +85,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Post("/api/games", a.addGames)
 	r.Get("/api/games/{id}", a.game)
 	r.Post("/api/games/{id}/review", a.review)
+	r.Get("/api/insights", a.insights)
 	r.Get("/api/coach", a.overview)
 	r.Get("/api/practice", a.practice)
 	r.Post("/api/practice/attempts", a.attempt)
@@ -165,7 +195,64 @@ func (a *api) game(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, g)
+	writeJSON(w, http.StatusOK, struct {
+		*store.Detail
+		Notes *insights.Notes `json:"notes"`
+	}{g, look(g)})
+}
+
+// look counts a reviewed game; it is nil before the review.
+func look(g *store.Detail) *insights.Notes {
+	if len(g.Plies) == 0 || g.WhiteAccuracy == nil && g.BlackAccuracy == nil {
+		return nil
+	}
+	info := insights.GameInfo{WhiteName: g.White, BlackName: g.Black, Result: g.Result, EndedBy: g.EndedBy, BlackFirst: g.Plies[0].Color == "black"}
+	if g.MyColor != nil && *g.MyColor == "white" {
+		info.WhiteName = "You"
+	} else if g.MyColor != nil {
+		info.BlackName = "You"
+	}
+	if g.TurningPly != nil {
+		info.Turning = *g.TurningPly
+	}
+	var phases []struct {
+		Name           string
+		FromPly, ToPly int
+	}
+	if err := json.Unmarshal(g.Phases, &phases); err != nil {
+		slog.Warn("api: phases", "game", g.ID, "err", err)
+	}
+	for _, p := range phases {
+		info.Phases = append(info.Phases, insights.Phase{Name: p.Name, From: p.FromPly, To: p.ToPly})
+	}
+	moves := make([]insights.GameMove, len(g.Plies))
+	for i, p := range g.Plies {
+		if p.Win == nil {
+			return nil
+		}
+		moves[i] = insights.GameMove{Ply: p.Ply, White: p.Color == "white", SAN: p.SAN, Label: p.Label, Loss: p.Loss, Win: *p.Win,
+			CP: p.Eval.CP, Mate: p.Eval.Mate, SpentMS: p.SpentMS}
+	}
+	return insights.Look(moves, info)
+}
+
+func (a *api) insights(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := insights.Filter{Color: q.Get("color"), Source: q.Get("source")}
+	if v := q.Get("last"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "last is not a number")
+			return
+		}
+		f.Last = n
+	}
+	games, err := a.insightGames(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, insights.Compute(games, f, a.Coach.Zone))
 }
 
 func (a *api) review(w http.ResponseWriter, r *http.Request) {

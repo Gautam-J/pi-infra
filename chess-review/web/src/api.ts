@@ -67,6 +67,59 @@ export interface Detail extends Summary {
   engine: string | null
   siteAccuracy: [number | null, number | null]
   plies: Ply[]
+  notes: Notes | null
+}
+
+export interface SideNotes {
+  acpl: number | null
+  ahead: number
+  peak: number
+  peakPly: number
+  gifts: Pair
+  accurate: number
+  avgMs: number | null
+  longestMs: number | null
+  longestPly: number
+}
+
+export interface Notes { story: string[]; white: SideNotes; black: SideNotes; moments: number[] }
+
+export interface Pair { hits: number; tries: number }
+export interface Score { key: string; games: number; wins: number; draws: number; losses: number }
+export interface Rate { key: string; moves: number; big: number }
+export interface Point { gameId: number; playedAt: string; value: number; outcome: string }
+export interface Slip { gameId: number; opponent: string; playedAt: string; outcome: string; endedBy: string; peak: number; ply: number; san: string }
+
+export interface Insights {
+  games: number
+  reviewed: number
+  total: Score
+  accuracy: number | null
+  bigPerGame: number | null
+  findings: { key: string; good: boolean; title: string; text: string; rests: string; theme?: string; view: 'results' | 'moves' | 'time' }[]
+  ratings: { key: 'lichess' | 'chesscom' | 'pgn'; points: Point[] }[]
+  trend: Point[]
+  colors: Score[]
+  rivals: Score[]
+  endings: { key: string; wins: number; draws: number; losses: number }[]
+  openings: (Score & { color: Color; accuracy: number | null; reviewed: number })[]
+  phases: (Rate & { accuracy: number | null; games: number })[]
+  numbers: Rate[]
+  pieces: Rate[]
+  labels: Partial<Record<LabelName, number>>
+  advantage: { won: number; converted: number; slips: Slip[]; lost: number; saved: number; saves: Slip[] }
+  gifts: Pair
+  after: Rate
+  others: Rate
+  castled: Score[]
+  timed: number
+  spent: Rate[]
+  trouble: Rate
+  calm: Rate
+  clock: { key: string; value: number; n: number }[]
+  session: Score[]
+  hours: Score[]
+  rebound: Score
 }
 
 export interface Status {
@@ -97,8 +150,6 @@ export interface Focus {
 export interface Overview {
   focus: Focus[]
   trend: { id: number; playedAt: string; accuracy: number | null; outcome: string; color: Color; phases: Phase[] }[]
-  pace: { moves: number; mistakes: number; fastMistakes: number; avgMs: number | null; mistakeMs: number | null }
-  openings: { name: string; color: Color; games: number; wins: number; draws: number; losses: number; accuracy: number | null }[] | null
   habits: { color: Color; fen: string; san: string; uci: string; bestSan: string; bestUci: string; times: number; loss: number; ply: number; opening: string; gameId: number }[] | null
   practice: { due: number; tried7: number; solved7: number; triedToday: number; solvedToday: number }
 }

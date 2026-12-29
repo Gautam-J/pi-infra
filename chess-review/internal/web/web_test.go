@@ -88,7 +88,7 @@ func TestGuards(t *testing.T) {
 	if code, _ := e.do("POST", "/api/sync", "{}", "Sec-Fetch-Site", "same-origin"); code != http.StatusAccepted || e.worker.synced != 1 {
 		t.Errorf("a post of the app: %d", code)
 	}
-	for path, want := range map[string]int{"/coach": 200, "/assets/none.js": 404, "/api/none": 404, "/api/games/7": 404, "/api/games/x": 404, "/api/practice?theme=none": 400} {
+	for path, want := range map[string]int{"/coach": 200, "/assets/none.js": 404, "/api/none": 404, "/api/games/7": 404, "/api/games/x": 404, "/api/practice?theme=none": 400, "/api/insights?last=x": 400, "/api/insights?last=-1": 400} {
 		if code, _ := e.do("GET", path, ""); code != want {
 			t.Errorf("%s: %d, want %d", path, code, want)
 		}
@@ -126,6 +126,23 @@ func TestPasteAndReview(t *testing.T) {
 	}
 	if code, list := e.do("GET", "/api/games?outcome=loss", ""); code != 200 || list["total"] != 0.0 {
 		t.Errorf("the lost ones: %d %v", code, list)
+	}
+	if g["notes"] != nil {
+		t.Errorf("notes before the review: %v", g["notes"])
+	}
+	// The results count at once, the figures of the moves come with the review.
+	code, in := e.do("GET", "/api/insights", "")
+	if code != 200 || in["games"] != 1.0 || in["reviewed"] != 0.0 || in["accuracy"] != nil || in["total"].(map[string]any)["wins"] != 1.0 {
+		t.Errorf("insights: %d %v", code, in)
+	}
+	send(strings.NewReplacer("2025.03.04", "2025.03.05", "0-1", "1-0", "2. g4 Qh4#", "2. g4 d5").Replace(pgn))
+	if _, in = e.do("GET", "/api/insights?color=black", ""); in["games"] != 2.0 {
+		t.Errorf("a new game is not in the insights: %v", in["games"])
+	}
+	for _, none := range []string{"?color=white", "?source=lichess"} {
+		if code, in = e.do("GET", "/api/insights"+none, ""); code != 200 || in["games"] != 0.0 {
+			t.Errorf("%s: %d %v", none, code, in["games"])
+		}
 	}
 	if code, _ := e.do("POST", "/api/games/1/review", "{}"); code != http.StatusAccepted {
 		t.Errorf("review: %d", code)

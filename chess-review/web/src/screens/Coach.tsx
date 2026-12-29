@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Color, type Focus, type Overview } from '../api'
+import { api, type Focus, type Overview } from '../api'
 import { Board } from '../components/Board'
-import { Trend } from '../components/Trend'
 import { Badge } from '../labels'
-import { mean, moveNumber, spent } from '../lib'
+import { moveNumber } from '../lib'
 import { useStatus } from './Games'
 
 export function CoachScreen() {
@@ -37,16 +36,7 @@ export function CoachScreen() {
         <FocusList focus={o.focus} />
       </section>
 
-      <section>
-        <h2>Your accuracy</h2>
-        <p className="lead">Each dot is a game, the line is the mean of ten.</p>
-        <Trend games={o.trend} />
-        <Phases trend={o.trend} />
-      </section>
-
-      <Pace pace={o.pace} />
       {!!o.habits?.length && <Habits habits={o.habits} />}
-      {!!o.openings?.length && <Openings openings={o.openings} />}
     </div>
   )
 }
@@ -93,31 +83,6 @@ function FocusList({ focus }: { focus: Focus[] }) {
   )
 }
 
-function Phases({ trend }: { trend: Overview['trend'] }) {
-  const rows = (['opening', 'middlegame', 'endgame'] as const).map((name) => ({
-    name, value: mean(trend.map((g) => g.phases.find((p) => p.name === name)?.accuracy[g.color === 'white' ? 0 : 1])),
-  }))
-  return (
-    <div className="phase-tiles">
-      {rows.map((r) => <div key={r.name}><strong>{r.value?.toFixed(0) ?? '-'}</strong><small>{r.name}</small></div>)}
-    </div>
-  )
-}
-
-function Pace({ pace }: { pace: Overview['pace'] }) {
-  if (!pace.mistakes || pace.avgMs === null || pace.mistakeMs === null) return null
-  const share = Math.round((100 * pace.fastMistakes) / pace.mistakes)
-  return (
-    <section>
-      <h2>Your clock</h2>
-      <p>{share >= 20
-        ? `${share}% of your big mistakes came in under 5 seconds, with more than 2 minutes left. Slow down there first.`
-        : `Only ${share}% of your big mistakes were rushed. Time is not the problem.`}</p>
-      <p className="lead">A usual move takes you {spent(pace.avgMs)}, a mistake {spent(pace.mistakeMs)}.</p>
-    </section>
-  )
-}
-
 function Habits({ habits }: { habits: NonNullable<Overview['habits']> }) {
   return (
     <section>
@@ -138,30 +103,6 @@ function Habits({ habits }: { habits: NonNullable<Overview['habits']> }) {
           )
         })}
       </div>
-    </section>
-  )
-}
-
-function Openings({ openings }: { openings: NonNullable<Overview['openings']> }) {
-  const [color, setColor] = useState<Color>('white')
-  const [all, setAll] = useState(false)
-  const list = openings.filter((o) => o.color === color)
-  return (
-    <section>
-      <h2>Your openings</h2>
-      <div className="chips">
-        {(['white', 'black'] as const).map((c) => <button key={c} aria-pressed={c === color} onClick={() => setColor(c)}>As {c}</button>)}
-      </div>
-      <table className="openings">
-        <thead><tr><th>Opening</th><th>Games</th><th>Won</th><th>Accuracy</th></tr></thead>
-        <tbody>
-          {list.slice(0, all ? undefined : 6).map((o) => (
-            <tr key={o.name}><td>{o.name}</td><td>{o.games}</td><td>{Math.round((100 * (o.wins + o.draws / 2)) / o.games)}%</td><td>{o.accuracy?.toFixed(0) ?? '-'}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      {list.length > 6 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${list.length - 6} more`}</button>}
-      <p className="fine">Won counts a draw as half. Accuracy is of the opening phase.</p>
     </section>
   )
 }

@@ -5,7 +5,9 @@ import { Link, useSearchParams } from 'react-router'
 import { api, type Color, type Item } from '../api'
 import { Back } from '../components/Back'
 import { Board } from '../components/Board'
+import { SoundSwitch } from '../components/SoundSwitch'
 import { Badge } from '../labels'
+import { play, playMove } from '../sound'
 
 export function Practice() {
   const [params] = useSearchParams()
@@ -30,6 +32,7 @@ export function Practice() {
         <div className="ticks" aria-label={`${solved} solved so far`}>
           {items?.map((_, i) => <i key={i} className={i < results.length ? (results[i] ? 'hit' : 'slip') : i === at ? 'now' : ''} />)}
         </div>
+        <SoundSwitch />
       </div>
       {q.isPending && <p className="empty">Picking your positions.</p>}
       {q.error && <p className="empty">{q.error.message}</p>}
@@ -82,25 +85,26 @@ function Solve({ item, last, onDone, onNext }: { item: Item; last: boolean; onDo
   // The reply of the other side comes by itself.
   useEffect(() => {
     if (finished || myTurn || played.length >= item.moves.length) return
-    const t = setTimeout(() => setPlayed((p) => [...p, item.moves[p.length]]), 450)
+    const t = setTimeout(() => { playMove(answer[played.length]); setPlayed([...played, item.moves[played.length]]) }, 450)
     return () => clearTimeout(t)
-  }, [played, finished, myTurn, item])
+  }, [played, finished, myTurn, item, answer])
 
   const onMove = (uci: string) => {
     const want = item.moves[played.length]
     const c = new Chess(chess.fen())
-    let mates = false
-    try { c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: want[4] ?? 'q' }); mates = c.isCheckmate() } catch { /* not legal */ }
+    let mates = false, san = ''
+    try { san = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: want[4] ?? 'q' }).san; mates = c.isCheckmate() } catch { /* not legal */ }
     // Any mate is right, as on Lichess.
     if (uci.slice(0, 4) !== want.slice(0, 4) && !mates) {
-      setState('wrong'); setClean(false); setRound(round + 1); report(false)
+      play('wrong'); setState('wrong'); setClean(false); setRound(round + 1); report(false)
       return
     }
     const next = [...played, mates && uci.slice(0, 4) !== want.slice(0, 4) ? uci + (want[4] ? 'q' : '') : want]
     setPlayed(next)
-    if (mates || next.length >= item.moves.length) { setState('solved'); report(clean) } else setState('play')
+    playMove(san)
+    if (mates || next.length >= item.moves.length) { play('solved', mates ? 0.5 : 0.15); setState('solved'); report(clean) } else setState('play')
   }
-  const show = () => { setPlayed(item.moves); setState('shown'); setClean(false); report(false) }
+  const show = () => { playMove(answer.at(-1)!); setPlayed(item.moves); setState('shown'); setClean(false); report(false) }
 
   return (
     <>

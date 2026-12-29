@@ -2,12 +2,14 @@ import { NavLink, Route, Routes, useLocation } from 'react-router'
 import { AddGame } from './screens/AddGame'
 import { CoachScreen } from './screens/Coach'
 import { Games } from './screens/Games'
+import { InsightsScreen } from './screens/Insights'
 import { Practice } from './screens/Practice'
 import { Review } from './screens/Review'
 
 const icons = {
   games: 'M4 6h16M4 12h16M4 18h10',
   coach: 'M12 3l9 5-9 5-9-5zM6 10.500V16c0 1.500 2.700 3 6 3s6-1.500 6-3v-5.500',
+  insights: 'M4 20V11M10 20V4M16 20v-7M22 20H2',
   add: 'M12 5v14M5 12h14',
 }
 
@@ -29,6 +31,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Games />} />
           <Route path="/games/:id" element={<Review />} />
+          <Route path="/insights" element={<InsightsScreen />} />
           <Route path="/coach" element={<CoachScreen />} />
           <Route path="/practice" element={<Practice />} />
           <Route path="/add" element={<AddGame />} />
@@ -37,8 +40,9 @@ export default function App() {
       </main>
       <nav className="tabs" aria-label="Main">
         <Tab to="/" icon="games">Games</Tab>
+        <Tab to="/insights" icon="insights">Insights</Tab>
         <Tab to="/coach" icon="coach">Coach</Tab>
-        <Tab to="/add" icon="add">Add game</Tab>
+        <Tab to="/add" icon="add">Add</Tab>
       </nav>
     </div>
   )
