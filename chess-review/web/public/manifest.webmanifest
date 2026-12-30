@@ -5,5 +5,5 @@
   "background_color": "#1d2021",
   "theme_color": "#1d2021",
   "start_url": "/",
-  "icons": [{ "src": "/apple-touch-icon.png?v=2", "sizes": "180x180", "type": "image/png" }]
+  "icons": [{ "src": "/apple-touch-icon.png?v=3", "sizes": "180x180", "type": "image/png" }]
 }
