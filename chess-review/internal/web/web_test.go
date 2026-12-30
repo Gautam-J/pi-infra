@@ -15,6 +15,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/access"
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/lichess"
+	"github.com/Gautam-J/chess-review/internal/repertoire"
 	"github.com/Gautam-J/chess-review/internal/store"
 	"github.com/Gautam-J/chess-review/internal/testaccess"
 	"github.com/Gautam-J/chess-review/internal/testdb"
@@ -48,6 +49,7 @@ func setup(t *testing.T) *env {
 		Static: fstest.MapFS{"index.html": {Data: []byte("the app")}, "assets/a.js": {Data: []byte("js")}},
 		Store:  e.store, Worker: e.worker,
 		Coach: &coach.Coach{Store: e.store, Lichess: &lichess.Client{BaseURL: li.URL, HTTP: li.Client()}, Now: time.Now, Zone: time.UTC},
+		Lines: &repertoire.Service{Store: e.store, Lichess: studies(t), User: "gautamj02", Now: time.Now, Zone: time.UTC, Pause: time.Millisecond},
 	}))
 	t.Cleanup(s.Close)
 	e.url = s.URL
@@ -88,7 +90,7 @@ func TestGuards(t *testing.T) {
 	if code, _ := e.do("POST", "/api/sync", "{}", "Sec-Fetch-Site", "same-origin"); code != http.StatusAccepted || e.worker.synced != 1 {
 		t.Errorf("a post of the app: %d", code)
 	}
-	for path, want := range map[string]int{"/coach": 200, "/assets/none.js": 404, "/api/none": 404, "/api/games/7": 404, "/api/games/x": 404, "/api/practice?theme=none": 400, "/api/insights?last=x": 400, "/api/insights?last=-1": 400} {
+	for path, want := range map[string]int{"/coach": 200, "/assets/none.js": 404, "/api/none": 404, "/api/games/7": 404, "/api/games/x": 404, "/api/practice?theme=none": 400, "/api/insights?last=x": 400, "/api/insights?last=-1": 400, "/api/repertoire/drill?side=red": 400} {
 		if code, _ := e.do("GET", path, ""); code != want {
 			t.Errorf("%s: %d, want %d", path, code, want)
 		}
@@ -180,5 +182,88 @@ func TestPractice(t *testing.T) {
 		if code, _ := e.do("POST", "/api/practice/attempts", body); code != want {
 			t.Errorf("%s: %d, want %d", body, code, want)
 		}
+	}
+}
+
+// studies is a Lichess with his real studies.
+func studies(t *testing.T) *lichess.Client {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/study/by/gautamj02", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "../../testdata/studies/list.ndjson")
+	})
+	mux.HandleFunc("GET /api/study/{file}", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "../../testdata/studies/"+r.PathValue("file"))
+	})
+	s := httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	return &lichess.Client{BaseURL: s.URL, HTTP: s.Client()}
+}
+
+func TestRepertoire(t *testing.T) {
+	e := setup(t)
+	code, r := e.do("GET", "/api/repertoire", "")
+	if code != 200 || len(r["studies"].([]any)) != 0 {
+		t.Fatalf("before the import: %d %v", code, r)
+	}
+	if code, d := e.do("GET", "/api/repertoire/drill", ""); code != 200 || len(d["lines"].([]any)) != 0 {
+		t.Errorf("a drill of nothing: %d %v", code, d)
+	}
+	code, r = e.do("POST", "/api/repertoire/sync", "{}")
+	if code != 200 || len(r["studies"].([]any)) != 3 || e.worker.synced != 1 {
+		t.Fatalf("the import: %d %v", code, r)
+	}
+	white := r["sides"].(map[string]any)["white"].(map[string]any)
+	if white["cards"] != 10.0 || white["new"] != 10.0 || len(white["gaps"].([]any)) < 5 {
+		t.Errorf("white: %v", white)
+	}
+
+	// A game shows where it left the studies.
+	body, _ := json.Marshal(map[string]string{"pgn": "[White \"gautamj02\"]\n[Black \"x\"]\n[Date \"2026.12.01\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 d6 1-0"})
+	e.do("POST", "/api/games", string(body))
+	_, g := e.do("GET", "/api/games/1", "")
+	if l, ok := g["lines"].(map[string]any); !ok || l["by"] != "opponent" || l["ply"] != 4.0 {
+		t.Errorf("the lines of the game: %v", g["lines"])
+	}
+	_, r = e.do("GET", "/api/repertoire", "")
+	met := false
+	for _, x := range r["sides"].(map[string]any)["white"].(map[string]any)["gaps"].([]any) {
+		x := x.(map[string]any)
+		met = met || x["reply"] == "d6" && x["met"] == 1.0 && x["points"] == 100.0
+	}
+	if !met {
+		t.Error("the gap does not know the game")
+	}
+
+	_, d := e.do("GET", "/api/repertoire/drill?side=black", "")
+	line := d["lines"].([]any)[0].(map[string]any)
+	first := line["moves"].([]any)[1].(map[string]any)
+	if line["side"] != "black" || first["ask"] != true {
+		t.Fatalf("the drill: %v", line)
+	}
+	try := func(position string) int {
+		b, _ := json.Marshal(map[string]any{"side": "black", "position": position, "solved": true})
+		code, _ := e.do("POST", "/api/repertoire/attempts", string(b))
+		return code
+	}
+	if a, b := try(first["position"].(string)), try("8/8/8/8/8/8/8/8 w - -"); a != 201 || b != 404 {
+		t.Errorf("answers: %d %d", a, b)
+	}
+	if _, r = e.do("GET", "/api/repertoire", ""); r["solvedToday"] != 1.0 {
+		t.Errorf("solved today: %v", r["solvedToday"])
+	}
+
+	for body, want := range map[string]int{`{"choice":"off"}`: 200, `{"choice":"red"}`: 400} {
+		if code, _ := e.do("POST", "/api/repertoire/studies/x21uSXb8", body); code != want {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	if code, _ := e.do("POST", "/api/repertoire/studies/none", `{"choice":"off"}`); code != 404 {
+		t.Errorf("a study that is not there: %d", code)
+	}
+	if _, r = e.do("GET", "/api/repertoire", ""); r["sides"].(map[string]any)["white"].(map[string]any)["cards"] != 0.0 {
+		t.Error("the study is off, but in use")
+	}
+	if _, g = e.do("GET", "/api/games/1", ""); g["lines"] != nil {
+		t.Errorf("lines without a study: %v", g["lines"])
 	}
 }

@@ -37,6 +37,9 @@ func New() *Client {
 // ErrBusy says that the site asks to come back later.
 var ErrBusy = errors.New("the site asks to wait before the next request")
 
+// ErrUnknown says that Lichess does not have it.
+var ErrUnknown = errors.New("not found")
+
 func (c *Client) get(ctx context.Context, path string, query url.Values, accept string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path+"?"+query.Encode(), nil)
 	if err != nil {
@@ -52,6 +55,9 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, accept 
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, fmt.Errorf("lichess: %w", ErrBusy)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("lichess: %w", ErrUnknown)
 		}
 		return nil, fmt.Errorf("lichess: status %d", resp.StatusCode)
 	}
@@ -217,4 +223,87 @@ func legal(pos chess.Position, moves []string) bool {
 		pos, _ = pos.Play(m)
 	}
 	return true
+}
+
+// Study is a public study as the list of Lichess gives it.
+type Study struct {
+	ID        string
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// maxStudy bounds a study: 64 chapters with long comments stay far below it.
+const maxStudy = 8 << 20
+
+// Studies lists the public studies of a user.
+func (c *Client) Studies(ctx context.Context, user string) ([]Study, error) {
+	body, err := c.get(ctx, "/api/study/by/"+url.PathEscape(user), nil, "application/x-ndjson")
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	var out []Study
+	d := json.NewDecoder(io.LimitReader(body, maxStudy))
+	for {
+		var s struct {
+			ID, Name             string
+			CreatedAt, UpdatedAt int64
+		}
+		if err := d.Decode(&s); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("lichess: studies: %w", err)
+		}
+		if s.ID != "" {
+			out = append(out, Study{ID: s.ID, Name: s.Name, CreatedAt: time.UnixMilli(s.CreatedAt), UpdatedAt: time.UnixMilli(s.UpdatedAt)})
+		}
+	}
+}
+
+// StudyPGN returns all chapters of a study, with comments, drawings and
+// variations.
+func (c *Client) StudyPGN(ctx context.Context, id string) (string, error) {
+	body, err := c.get(ctx, "/api/study/"+url.PathEscape(id)+".pgn", url.Values{"orientation": {"true"}, "clocks": {"false"}}, "application/x-chess-pgn")
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	text, err := io.ReadAll(io.LimitReader(body, maxStudy))
+	if err != nil {
+		return "", fmt.Errorf("lichess: study: %w", err)
+	}
+	return string(text), nil
+}
+
+// CloudLine is one line of a cloud evaluation, from White's side.
+type CloudLine struct {
+	Moves []string // UCI
+	CP    *int
+	Mate  *int
+}
+
+// CloudEval returns the best lines that Lichess has stored for a position.
+// ErrUnknown says that nobody looked at it deeply yet.
+func (c *Client) CloudEval(ctx context.Context, fen string, lines int) (depth int, out []CloudLine, err error) {
+	body, err := c.get(ctx, "/api/cloud-eval", url.Values{"fen": {fen}, "multiPv": {strconv.Itoa(lines)}}, "application/json")
+	if err != nil {
+		return 0, nil, err
+	}
+	defer body.Close()
+	var x struct {
+		Depth int
+		PVs   []struct {
+			Moves string
+			CP    *int
+			Mate  *int
+		}
+	}
+	if err := json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(&x); err != nil {
+		return 0, nil, fmt.Errorf("lichess: evaluation: %w", err)
+	}
+	for _, v := range x.PVs {
+		out = append(out, CloudLine{Moves: strings.Fields(v.Moves), CP: v.CP, Mate: v.Mate})
+	}
+	return x.Depth, out, nil
 }

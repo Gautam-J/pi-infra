@@ -26,6 +26,11 @@ type Source interface {
 	Games(ctx context.Context, user, cursor string, add func(store.NewGameInput) error) (next string, err error)
 }
 
+// Studies are his Lichess studies, which come with the games.
+type Studies interface {
+	Sync(ctx context.Context) error
+}
+
 // Account is his account on a site.
 type Account struct {
 	Source string
@@ -47,6 +52,7 @@ type Limits struct {
 type Worker struct {
 	Store    *store.Store
 	Accounts []Account
+	Studies  Studies // may be nil
 	Engine   engine.Config
 	Budget   review.Budget
 	Limits   Limits
@@ -92,6 +98,11 @@ func (w *Worker) syncLoop(ctx context.Context) {
 		for _, a := range w.Accounts {
 			if err := w.importFrom(ctx, a); err != nil && ctx.Err() == nil {
 				slog.Warn("import failed", "source", a.Source, "err", err)
+			}
+		}
+		if w.Studies != nil {
+			if err := w.Studies.Sync(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("import failed", "source", "studies", "err", err)
 			}
 		}
 		select {

@@ -21,6 +21,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/engine"
 	"github.com/Gautam-J/chess-review/internal/lichess"
+	"github.com/Gautam-J/chess-review/internal/repertoire"
 	"github.com/Gautam-J/chess-review/internal/review"
 	"github.com/Gautam-J/chess-review/internal/store"
 	"github.com/Gautam-J/chess-review/internal/testaccess"
@@ -46,7 +47,9 @@ func TestServe(t *testing.T) {
 		return def
 	}
 	li := lichess.New()
-	w := &worker.Worker{Store: db, Engine: engine.Config{Path: "/usr/games/stockfish", Threads: 1, HashMB: 32},
+	zone, _ := time.LoadLocation("Asia/Kolkata")
+	lines := &repertoire.Service{Store: db, Lichess: li, User: users["lichess"], Now: time.Now, Zone: zone}
+	w := &worker.Worker{Store: db, Studies: lines, Engine: engine.Config{Path: "/usr/games/stockfish", Threads: 1, HashMB: 32},
 		Budget: review.Budget{Nodes: num("CHESS_NODES", 20000), DeepNodes: num("CHESS_DEEP_NODES", 80000)}, Every: time.Hour}
 	if u := users["lichess"]; u != "" {
 		w.Accounts = append(w.Accounts, worker.Account{Source: "lichess", User: u, Client: li})
@@ -57,9 +60,8 @@ func TestServe(t *testing.T) {
 	w.Init()
 	go w.Run(ctx)
 	a := testaccess.New(t)
-	zone, _ := time.LoadLocation("Asia/Kolkata")
 	router := web.NewRouter(web.Deps{Check: access.NewCheck(a.Issuer, a.Audience), Static: webui.Dist(), Store: db, Worker: w,
-		Coach: &coach.Coach{Store: db, Lichess: li, Now: time.Now, Zone: zone}})
+		Coach: &coach.Coach{Store: db, Lichess: li, Now: time.Now, Zone: zone}, Lines: lines})
 	// The token goes in here, as Access does it for a signed-in browser.
 	s := &http.Server{Addr: "127.0.0.1:8701", Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		r.Header.Set(testaccess.Header, a.Token())

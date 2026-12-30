@@ -70,6 +70,7 @@ export interface Detail extends Summary {
   siteAccuracy: [number | null, number | null]
   plies: Ply[]
   notes: Notes | null
+  lines: Trace | null
 }
 
 export interface SideNotes {
@@ -196,3 +197,59 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new ApiError(data.error ?? `The server answered ${r.status}.`)
   return data as T
 }
+
+export interface Mark { color: 'green' | 'red' | 'yellow' | 'blue'; from: string; to?: string }
+
+/** Where a game left his studies. */
+export interface Trace {
+  by: 'you' | 'opponent' | 'end' | 'none'
+  ply: number
+  known: number
+  played?: string
+  weak: boolean
+  study: { uci: string; san: string; note?: string; marks?: Mark[]; line: string[] }[]
+  chapter?: string
+  url?: string
+  older: boolean
+}
+
+export interface Gap {
+  line: string[]
+  reply: string
+  last: string
+  fen: string
+  share: number
+  common: number | null
+  met: number
+  points: number | null
+  gameId?: number
+  written: boolean
+  stops: boolean
+  opening?: string
+  chapter: string
+  url: string
+  ideas: { san: string; uci: string; cp?: number; mate?: number; line: string[] }[]
+}
+
+export interface StudySide { side: Color; games: number; cards: number; due: number; new: number; coverage: number[]; gaps: Gap[] }
+
+export interface Study {
+  id: string
+  name: string
+  url: string
+  updatedAt: string
+  choice: '' | Color | 'off'
+  chapters: { name: string; url: string; side: Color | ''; moves: number; why?: string }[]
+}
+
+export interface Repertoire {
+  studies: Study[]
+  sync: { lastRunAt: string | null; lastOkAt: string | null; lastError: string | null }
+  sides: Record<Color, StudySide>
+  sample: { games: number; low: number; high: number }
+  triedToday: number
+  solvedToday: number
+}
+
+export interface DrillStep { uci: string; san: string; mine: boolean; ask: boolean; position?: string; note?: string; marks?: Mark[]; also?: string[] }
+export interface Drill { side: Color; name: string; opening?: string; url: string; moves: DrillStep[] }

@@ -1,0 +1,34 @@
+[Event "White Repertoire 1.e4: The Italian Game"]
+[Date "2026.02.18"]
+[Result "*"]
+[Variant "Standard"]
+[ECO "C50"]
+[Opening "Italian Game"]
+[StudyName "White Repertoire 1.e4"]
+[ChapterName "The Italian Game"]
+[ChapterURL "https://lichess.org/study/x21uSXb8/NaOc7zZy"]
+[Annotator "https://lichess.org/@/gautamj02"]
+[UTCDate "2026.02.18"]
+[UTCTime "14:48:08"]
+[Orientation "white"]
+
+1. e4 { [%eval 0.18] } 1... e5 { [%eval 0.22] } 2. Nf3 { [%eval 0.18] [%cal Gf3e5] } 2... Nc6 { [%eval 0.21] [%cal Gc6e5] } 3. Bc4 { [%eval 0.07] } { Bishop attacks the weak f7-pawn, protected only by the king } { [%cal Gc4f7] } *
+
+
+[Event "White Repertoire 1.e4: The Italian Game: Giuoco Piano"]
+[Date "2026.02.18"]
+[Result "*"]
+[Variant "Standard"]
+[ECO "C54"]
+[Opening "Italian Game: Classical Variation, Greco Gambit, Modern Line"]
+[StudyName "White Repertoire 1.e4"]
+[ChapterName "The Italian Game: Giuoco Piano"]
+[ChapterURL "https://lichess.org/study/x21uSXb8/GeEhziIk"]
+[Annotator "https://lichess.org/@/gautamj02"]
+[UTCDate "2026.02.18"]
+[UTCTime "14:50:28"]
+[Orientation "white"]
+
+{ Giuoco Piano ~ "Slow Game" } 1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 { [%cal Gc5f2,Ge1f2] } 4. c3 { use c pawn to push to d4 eventually. In general, c and d pawns go together very well. } { [%csl Gd4][%cal Gc3d4] } 4... Nf6 { [%cal Gf6e4] } 5. d4 { [%csl Gc5][%cal Gd4c5,Gd4e5] } 5... exd4 (5... Nxe4?? { [%cal Ge4f2,Ge1f2] } 6. dxc5 { [%cal Ge4c5,Gb2b4] } 6... O-O { [%cal Gb2b4] } (6... Nxc5? 7. Ng5 { [%csl Gf7][%cal Gg5f7,Gc4f7,Gf7d8,Gf7h8] }) (6... Nxf2? 7. Kxf2)) 6. e5 { [%cal Ge5f6] } 6... d5 { [%cal Gd5c4] } 7. Bb5 { pin the knight } { [%cal Gb5e8,Ge5f6] } *
+
+

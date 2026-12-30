@@ -53,6 +53,17 @@ export function moveNumber(index: number, blackFirst: boolean): { n: number; whi
   return { n: Math.floor(i / 2) + 1, white: i % 2 === 0 }
 }
 
+/** A line from the first move on, with numbers: 1. e4 e5 2. Nf3. */
+export function lineText(sans: string[], from = 0): string {
+  return sans.map((s, i) => {
+    const at = moveNumber(from + i, false)
+    return at.white ? `${at.n}. ${s}` : i === 0 ? `${at.n}... ${s}` : s
+  }).join(' ')
+}
+
+/** One move with its number; 0 is the first half-move. */
+export const numbered = (san: string, index: number) => lineText([san], index)
+
 export const bad: LabelName[] = ['inaccuracy', 'mistake', 'miss', 'blunder']
 
 /** The moves worth a stop: his bad ones, every brilliant or great, the turn. */

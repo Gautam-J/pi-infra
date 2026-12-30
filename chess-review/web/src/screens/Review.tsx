@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
-import { api, type Color, type Detail, type Insights, type LabelName, type Ply, type SideNotes } from '../api'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { api, type Color, type Detail, type Insights, type LabelName, type Ply, type SideNotes, type Trace } from '../api'
 import { Back } from '../components/Back'
 import { Board } from '../components/Board'
 import { EvalGraph } from '../components/EvalGraph'
@@ -10,10 +10,10 @@ import { Material } from '../components/Material'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { TimeGraph } from '../components/TimeGraph'
 import { Badge, labelOrder, labels } from '../labels'
-import { bad, clock, dateText, evalText, keyMoves, moveNumber, resultText, sourceName, speedText, spent } from '../lib'
+import { bad, clock, dateText, evalText, keyMoves, numbered, moveNumber, resultText, sourceName, speedText, spent } from '../lib'
 import { play, playMove } from '../sound'
 
-interface Side { kind: 'line'; reply?: boolean; ply: number; fens: string[]; sans: string[]; ucis: string[]; at: number }
+interface Side { kind: 'line'; reply?: boolean; study?: boolean; ply: number; fens: string[]; sans: string[]; ucis: string[]; at: number }
 interface Retry { kind: 'retry'; ply: number; state: 'try' | 'wrong' | 'right'; round: number; played?: string }
 
 function playLine(fen: string, sans: string[]): Pick<Side, 'fens' | 'sans' | 'ucis'> {
@@ -105,6 +105,12 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const lookUp = () => window.scrollTo({ top: 0, behavior: 'smooth' })
   const showLine = () => { if (!cur) return; lookUp(); walk({ kind: 'line', ply, at: 1, ...playLine(fenAt(ply - 1), cur.line) }, 1) }
   const showReply = () => { if (!cur) return; lookUp(); walk({ kind: 'line', reply: true, ply, at: 1, ...playLine(cur.fen, cur.reply) }, 1) }
+  const left = g.lines && g.lines.ply > 0 ? g.lines : null
+  const showStudy = () => {
+    if (!left?.study.length) return
+    lookUp()
+    walk({ kind: 'line', study: true, ply: left.ply, at: 1, ...playLine(fenAt(left.ply - 1), left.study[0].line) }, 1)
+  }
   const retry = () => { lookUp(); setSide({ kind: 'retry', ply, state: 'try', round: 0 }) }
   const tryMove = (uci: string) => {
     if (side?.kind !== 'retry' || !cur) return
@@ -124,7 +130,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   if (side?.kind === 'line') {
     fen = side.fens[side.at]
     last = side.at ? side.ucis[side.at - 1] : side.reply ? cur!.uci : null
-    badge = side.at === 1 && !side.reply ? 'best' : side.at === 0 && side.reply ? cur!.label! : null
+    badge = side.at === 1 && !side.reply && !side.study ? 'best' : side.at === 0 && side.reply ? cur!.label! : null
   } else if (side?.kind === 'retry') {
     fen = fenAt(ply - 1)
     last = null
@@ -187,9 +193,9 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
 
         {side?.kind === 'line' && (
           <div className="bubble">
-            <Badge label={side.reply ? cur!.label! : 'best'} size={30} />
+            <Badge label={side.study ? 'book' : side.reply ? cur!.label! : 'best'} size={30} />
             <div>
-              <b>{side.reply ? `What ${cur!.san} allows` : "The engine's line"}</b>
+              <b>{side.study ? 'From your study' : side.reply ? `What ${cur!.san} allows` : "The engine's line"}</b>
               <p className="line">{side.sans.map((s, i) => (
                 <button key={i} aria-pressed={i + 1 === side.at} onClick={() => walk(side, i + 1)}>{s}</button>
               ))}</p>
@@ -210,6 +216,10 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
             </div>
           </div>
         )}
+        {!side && left?.ply === ply && ply > 0 && (
+          <div className="left-here"><Badge label="book" size={20} /><span>{leftText(g, left)}</span>
+            {left.study.length > 0 && <button className="link" onClick={showStudy}>Show my line</button>}</div>
+        )}
         {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onReply={showReply} onRetry={retry} />}
 
         {!reviewed && <Waiting g={g} onReview={onReview} asked={asked} />}
@@ -219,7 +229,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <button role="tab" aria-selected={tab === 'moves'} onClick={() => setTab('moves')}>Moves</button>
         </div>
         {tab === 'report'
-          ? <Report g={g} goTo={goTo} blackFirst={blackFirst} onReview={onReview} asked={asked} />
+          ? <Report g={g} onStudy={showStudy} goTo={goTo} blackFirst={blackFirst} onReview={onReview} asked={asked} />
           : <Moves g={g} ply={ply} goTo={goTo} blackFirst={blackFirst} />}
       </div>
     </div>
@@ -290,7 +300,7 @@ function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail;
   )
 }
 
-function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p: number) => void; blackFirst: boolean; onReview: () => void; asked: boolean }) {
+function Report({ g, goTo, blackFirst, onReview, asked, onStudy }: { g: Detail; onStudy: () => void; goTo: (p: number) => void; blackFirst: boolean; onReview: () => void; asked: boolean }) {
   const left: Color = g.myColor ?? 'white'
   const right: Color = left === 'white' ? 'black' : 'white'
   const acc = (c: Color) => (c === 'white' ? g.whiteAccuracy : g.blackAccuracy)
@@ -302,7 +312,8 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
   const turn = g.turningPly ? g.plies[g.turningPly - 1] : null
   const num = turn && moveNumber(turn.ply - 1, blackFirst)
   if (g.whiteAccuracy === null && g.blackAccuracy === null) {
-    return <p className="opening">{g.opening ? <><small>{g.eco}</small> {g.opening}</> : 'The report comes with the review.'}</p>
+    return <><p className="opening">{g.opening ? <><small>{g.eco}</small> {g.opening}</> : 'The report comes with the review.'}</p>
+      {g.lines && <StudyCard g={g} t={g.lines} goTo={goTo} onStudy={onStudy} />}</>
   }
   const who = (c: Color) => (c === g.myColor ? 'You' : g[c])
   return (
@@ -319,6 +330,7 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
       {g.notes && g.notes.story.length > 0 && (
         <section className="story"><h3>What happened</h3><p>{g.notes.story.join(' ')}</p></section>
       )}
+      {g.lines && <StudyCard g={g} t={g.lines} goTo={goTo} onStudy={onStudy} />}
       {turn && num && (
         <button className="turn-card" onClick={() => goTo(turn.ply)}>
           <Badge label={turn.label!} size={26} />
@@ -374,6 +386,36 @@ function Report({ g, goTo, blackFirst, onReview, asked }: { g: Detail; goTo: (p:
         {' '}<button className="link" onClick={onReview} disabled={asked}>Review it again</button>
       </p>
     </div>
+  )
+}
+
+/** Where the game left his studies, in one sentence. */
+function leftText(g: Detail, t: Trace): string {
+  const at = t.ply - 1
+  const played = t.played ? numbered(t.played, at) : ''
+  if (t.by === 'you') {
+    const study = numbered(t.study[0].san, at)
+    if (t.weak) return `Your study marks ${played} as a mistake, and plays ${study}.`
+    return at < 2 ? `You played ${played}. Your study plays ${study}.` : `You left your lines with ${played}. Your study plays ${study}.`
+  }
+  if (t.by === 'opponent') return `${g[g.myColor === 'white' ? 'black' : 'white']} left your lines with ${played}. Your studies have no answer to it yet.`
+  if (t.by === 'end') return `Your study stops before ${played}, so you were on your own from there.`
+  return 'The whole game is in your study.'
+}
+
+function StudyCard({ g, t, goTo, onStudy }: { g: Detail; t: Trace; goTo: (p: number) => void; onStudy: () => void }) {
+  return (
+    <section className="study-card">
+      <h3>Your lines</h3>
+      <p>{leftText(g, t)}</p>
+      {t.study[0]?.note && <p className="note">{t.study[0].note}</p>}
+      {t.older && <p className="fine">You played this game before you wrote the study.</p>}
+      <div className="row">
+        {t.ply > 0 && <button className="quiet" onClick={() => goTo(t.ply)}>Go to the move</button>}
+        {t.study.length > 0 && <button className="quiet" onClick={onStudy}>Show my line</button>}
+        {(t.by === 'opponent' || t.by === 'end') && <Link className="quiet button" to={`/repertoire?side=${g.myColor}`}>See what to add</Link>}
+      </div>
+    </section>
   )
 }
 

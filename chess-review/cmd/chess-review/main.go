@@ -26,6 +26,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/engine"
 	"github.com/Gautam-J/chess-review/internal/lichess"
+	"github.com/Gautam-J/chess-review/internal/repertoire"
 	"github.com/Gautam-J/chess-review/internal/review"
 	"github.com/Gautam-J/chess-review/internal/store"
 	"github.com/Gautam-J/chess-review/internal/web"
@@ -156,8 +157,9 @@ func serve() error {
 	users := map[string]string{"lichess": os.Getenv("CHESS_LICHESS_USER"), "chesscom": os.Getenv("CHESS_CHESSCOM_USER")}
 	db := store.New(pool, users)
 	site := lichess.New()
+	lines := &repertoire.Service{Store: db, Lichess: site, User: users["lichess"], Now: time.Now, Zone: zone}
 	w := &worker.Worker{
-		Store:  db,
+		Store: db, Studies: lines,
 		Engine: engine.Config{Path: enginePath(), Threads: s.threads, HashMB: s.hash},
 		Budget: review.Budget{Nodes: s.nodes, DeepNodes: s.deep},
 		Limits: worker.Limits{MaxTemp: float64(s.maxTemp), ResumeTemp: float64(s.maxTemp) - 6, MinFreeMB: s.minFree,
@@ -177,6 +179,7 @@ func serve() error {
 			Check:  access.NewCheck("https://"+env[1]+".cloudflareaccess.com", env[2]),
 			Static: webui.Dist(), Store: db, Worker: w,
 			Coach: &coach.Coach{Store: db, Lichess: site, Now: time.Now, Zone: zone},
+			Lines: lines,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,

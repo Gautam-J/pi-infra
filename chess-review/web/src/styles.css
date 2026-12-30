@@ -252,6 +252,34 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .label-list b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .label-list small { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 
+/* Repertoire */
+.chips.sides { margin-top: 24px; }
+.page > .sides + section { margin-top: 20px; }
+.gaps .focus-head { grid-template-columns: 1fr auto; }
+.gaps .focus-head > span.gap-move { color: var(--fg); font-size: 16px; }
+.gap-move > span { color: var(--fg2); margin-left: 6px; font-size: 15px; }
+.gaps .focus-head > b { font: 600 21px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+.focus-head > span.gap-line { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.gap-body { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.gap-body p + p { margin-top: 4px; }
+.gap-body .board.small { width: 100%; max-width: 280px; }
+.gap-body > .fine { margin: 0; }
+.carry li { display: grid; grid-template-columns: 58px 1fr 34px; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; }
+.carry .meter { height: 8px; border-radius: 4px; }
+.carry .meter i { border-radius: 0 4px 4px 0; }
+.carry b { text-align: right; font-variant-numeric: tabular-nums; }
+.studies li { padding: 12px 0; border-bottom: 1px solid var(--bg2); }
+.study-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.study-head a { min-width: 0; text-decoration: underline; text-underline-offset: 3px; }
+.study-head select { flex: none; max-width: 48%; min-height: 40px; font: inherit; color: inherit; background: var(--bg1); border: 1px solid var(--bg3); border-radius: 10px; padding: 0 8px; }
+.studies small { display: block; margin-top: 2px; }
+.studies .left-out { color: var(--orange); }
+.note { font-family: var(--serif); font-style: italic; color: var(--fg); }
+.study-card { margin-bottom: 16px; padding: 14px; background: var(--bg1); border-radius: 14px; }
+.report .study-card h3 { margin-top: 0; }
+.left-here { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 15px; }
+.left-here > span { flex: 1; min-width: 200px; }
+
 /* Coach and practice */
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; background: var(--bg-green, #333e34); border-radius: 16px; }
 .page > section.hero { margin-top: 0; }
@@ -303,6 +331,7 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
   .panel { padding: 0; }
   .review > .empty, .done { grid-column: 1 / -1; }
 }
+@media (min-width: 560px) { .gap-body { grid-template-columns: 240px 1fr; } .gap-body > .fine { grid-column: 1 / -1; } }
 @media (hover: hover) {
   .moments button:hover, .slips a:hover { background: var(--bg1); }
   .quiet:hover, .controls button:not(.next):hover:enabled, .moves button:hover { background: var(--bg5); }

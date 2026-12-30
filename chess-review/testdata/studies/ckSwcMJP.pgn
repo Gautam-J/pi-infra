@@ -1,0 +1,34 @@
+[Event "Black Repertoire 1.d4: 1.d4 d5"]
+[Date "2026.02.18"]
+[Result "*"]
+[Variant "Standard"]
+[ECO "D00"]
+[Opening "Queen's Pawn Game"]
+[StudyName "Black Repertoire 1.d4"]
+[ChapterName "1.d4 d5"]
+[ChapterURL "https://lichess.org/study/ckSwcMJP/q4uabNz3"]
+[Annotator "https://lichess.org/@/gautamj02"]
+[UTCDate "2026.02.18"]
+[UTCTime "15:16:44"]
+[Orientation "white"]
+
+1. d4 d5 *
+
+
+[Event "Black Repertoire 1.d4: Queen's Gambit Declined"]
+[Date "2026.02.18"]
+[Result "*"]
+[Variant "Standard"]
+[ECO "D53"]
+[Opening "Queen's Gambit Declined"]
+[StudyName "Black Repertoire 1.d4"]
+[ChapterName "Queen's Gambit Declined"]
+[ChapterURL "https://lichess.org/study/ckSwcMJP/PmqkfYqW"]
+[Annotator "https://lichess.org/@/gautamj02"]
+[UTCDate "2026.02.18"]
+[UTCTime "15:17:25"]
+[Orientation "black"]
+
+1. d4 d5 2. c4 { Queen's Gambit } 2... e6 { Maintain a center pawn at d5 no matter what } 3. Nc3 Nf6 4. Bg5 Be7 { un-pin knight } *
+
+

@@ -21,6 +21,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/chess"
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/insights"
+	"github.com/Gautam-J/chess-review/internal/repertoire"
 	"github.com/Gautam-J/chess-review/internal/store"
 )
 
@@ -36,6 +37,7 @@ type Deps struct {
 	Static fs.FS
 	Store  *store.Store
 	Coach  *coach.Coach
+	Lines  *repertoire.Service
 	Worker Worker
 }
 
@@ -89,6 +91,11 @@ func NewRouter(d Deps) http.Handler {
 	r.Get("/api/coach", a.overview)
 	r.Get("/api/practice", a.practice)
 	r.Post("/api/practice/attempts", a.attempt)
+	r.Get("/api/repertoire", a.repertoire)
+	r.Post("/api/repertoire/sync", a.fetchStudies)
+	r.Post("/api/repertoire/studies/{id}", a.chooseStudy)
+	r.Get("/api/repertoire/drill", a.drill)
+	r.Post("/api/repertoire/attempts", a.lineAttempt)
 	r.Handle("/api/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	}))
@@ -195,10 +202,18 @@ func (a *api) game(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	var trace *repertoire.Trace
+	if g.MyColor != nil {
+		if trace, err = a.Lines.Follow(r.Context(), *g.MyColor, g.PGN, g.PlayedAt); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		*store.Detail
-		Notes *insights.Notes `json:"notes"`
-	}{g, look(g)})
+		Notes *insights.Notes   `json:"notes"`
+		Lines *repertoire.Trace `json:"lines"`
+	}{g, look(g), trace})
 }
 
 // look counts a reviewed game; it is nil before the review.
@@ -389,6 +404,80 @@ func (a *api) attempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Coach.Attempt(r.Context(), b.Puzzle, b.GameID, b.Ply, b.Solved, max(0, b.SpentMS)); err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+func (a *api) repertoire(w http.ResponseWriter, r *http.Request) {
+	o, err := a.Lines.Overview(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}
+
+// fetchStudies gets the studies while he waits, since he just wrote a line.
+// The ideas for new gaps come in the background after it.
+func (a *api) fetchStudies(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+	defer cancel()
+	if err := a.Lines.Fetch(ctx, true); err != nil {
+		slog.Warn("api: studies", "err", err)
+		writeError(w, http.StatusBadGateway, "Lichess did not answer. Your lines stay as they are, so try again in a minute.")
+		return
+	}
+	a.Worker.SyncNow()
+	a.repertoire(w, r)
+}
+
+func (a *api) chooseStudy(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Choice string `json:"choice"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	switch b.Choice {
+	case "", "white", "black", "off":
+	default:
+		writeError(w, http.StatusBadRequest, "choose white, black or off")
+		return
+	}
+	if err := a.Lines.Choose(r.Context(), chi.URLParam(r, "id"), b.Choice); err != nil {
+		fail(w, err)
+		return
+	}
+	a.Worker.SyncNow()
+	a.repertoire(w, r)
+}
+
+func (a *api) drill(w http.ResponseWriter, r *http.Request) {
+	side := r.URL.Query().Get("side")
+	if side != "" && side != "white" && side != "black" {
+		writeError(w, http.StatusBadRequest, "side is white or black")
+		return
+	}
+	lines, err := a.Lines.Drills(r.Context(), side)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
+}
+
+func (a *api) lineAttempt(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Side     string `json:"side"`
+		Position string `json:"position"`
+		Solved   bool   `json:"solved"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	if err := a.Lines.Try(r.Context(), b.Side, b.Position, b.Solved); err != nil {
 		fail(w, err)
 		return
 	}
