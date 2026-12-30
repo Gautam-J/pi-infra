@@ -144,3 +144,17 @@ func TestTurning(t *testing.T) {
 		t.Errorf("got ply %d, want 3", got)
 	}
 }
+
+func TestChoices(t *testing.T) {
+	// Three lines in, three choices out, best first; a third line leaves the label alone.
+	in := input(t, "1. e4 *", []string{"30 e4", "20 d4", "#3 Nf3"}, []string{"-30 e5"})
+	m := Run(in).Moves[0]
+	want := []Choice{{"e4", "e2e4", Eval{CP: 30}}, {"d4", "d2d4", Eval{CP: 20}}, {"Nf3", "g1f3", Eval{Mate: 3, IsMate: true}}}
+	if !slices.Equal(m.Choices, want) {
+		t.Errorf("got %+v", m.Choices)
+	}
+	two := input(t, "1. e4 *", []string{"30 e4", "20 d4"}, []string{"-30 e5"})
+	if l := Run(two).Moves[0].Label; l != m.Label {
+		t.Errorf("label %s with three lines, %s with two", m.Label, l)
+	}
+}

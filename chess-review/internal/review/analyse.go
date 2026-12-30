@@ -12,6 +12,9 @@ type Searcher interface {
 	Analyse(ctx context.Context, fen string, nodes, multi int) ([]engine.Line, error)
 }
 
+// Lines is how many of the engine's best moves each search weighs.
+const Lines = 3
+
 // Budget is the number of nodes for a normal position and for a critical one.
 type Budget struct {
 	Nodes     int
@@ -31,7 +34,7 @@ func Analyse(ctx context.Context, e Searcher, g *chess.Game, b Budget, pause fun
 		if err := pause(ctx); err != nil {
 			return err
 		}
-		lines, err := e.Analyse(ctx, p.FEN(), nodes, 2)
+		lines, err := e.Analyse(ctx, p.FEN(), nodes, Lines)
 		if err != nil {
 			return err
 		}

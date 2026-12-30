@@ -253,6 +253,8 @@ type Ply struct {
 	Line       []string `json:"line"`
 	Reply      []string `json:"reply"`
 	Comment    string   `json:"comment"`
+	// Choices are the engine's best moves before this one: [{san, uci, cp | mate}].
+	Choices json.RawMessage `json:"choices"`
 }
 
 // Detail is a game with its moves.
@@ -290,7 +292,7 @@ func (s *Store) Game(ctx context.Context, id int64) (*Detail, error) {
 	spent := SpentMS(g, d.TimeControl)
 	turn := g.Start.Turn()
 	for i, m := range g.Moves {
-		p := Ply{Ply: i + 1, Color: turn.String(), SAN: m.SAN, UCI: m.Move.UCI(), FEN: m.After.FEN(), Line: []string{}, Reply: []string{}, SpentMS: spent[i]}
+		p := Ply{Ply: i + 1, Color: turn.String(), SAN: m.SAN, UCI: m.Move.UCI(), FEN: m.After.FEN(), Line: []string{}, Reply: []string{}, SpentMS: spent[i], Choices: json.RawMessage(`[]`)}
 		if m.ClockMS >= 0 {
 			p.ClockMS = &g.Moves[i].ClockMS
 		}
@@ -299,21 +301,21 @@ func (s *Store) Game(ctx context.Context, id int64) (*Detail, error) {
 	}
 	// The moves of a finished review stay while a new one runs.
 	rows, err := s.pool.Query(ctx, `select ply, eval_cp, eval_mate, white_win::float8, label, accuracy::float8, loss::float8,
-		best_uci, best_san, second_uci, second_loss::float8, line, reply, comment from chess.moves where game_id = $1`, id)
+		best_uci, best_san, second_uci, second_loss::float8, line, reply, comment, choices from chess.moves where game_id = $1`, id)
 	if err != nil {
 		return nil, err
 	}
 	var n int
 	var p Ply
 	_, err = pgx.ForEachRow(rows, []any{&n, &p.Eval.CP, &p.Eval.Mate, &p.Win, &p.Label, &p.Accuracy, &p.Loss,
-		&p.BestUCI, &p.BestSAN, &p.SecondUCI, &p.SecondLoss, &p.Line, &p.Reply, &p.Comment}, func() error {
+		&p.BestUCI, &p.BestSAN, &p.SecondUCI, &p.SecondLoss, &p.Line, &p.Reply, &p.Comment, &p.Choices}, func() error {
 		if n < 1 || n > len(d.Plies) {
 			return nil
 		}
 		q := &d.Plies[n-1]
 		q.Eval, q.Win, q.Label, q.Accuracy, q.Loss = p.Eval, p.Win, p.Label, p.Accuracy, p.Loss
 		q.BestUCI, q.BestSAN, q.SecondUCI, q.SecondLoss = p.BestUCI, p.BestSAN, p.SecondUCI, p.SecondLoss
-		q.Line, q.Reply, q.Comment = p.Line, p.Reply, p.Comment
+		q.Line, q.Reply, q.Comment, q.Choices = p.Line, p.Reply, p.Comment, p.Choices
 		p = Ply{}
 		return nil
 	})
@@ -506,11 +508,11 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 			}
 			rows[i] = []any{id, i + 1, before.Turn().String(), gm.SAN, gm.Move.UCI(), before.FEN(), clock, spent[i], cp, mate,
 				m.Eval.Win(), string(m.Label), m.Accuracy, m.Loss, null(best), null(m.BestSAN), null(m.SecondUCI), secondLoss,
-				notNil(m.Line), notNil(m.Reply), m.Comment}
+				notNil(m.Line), notNil(m.Reply), m.Comment, choicesJSON(m.Choices)}
 			before = gm.After
 		}
 		_, err := tx.CopyFrom(ctx, pgx.Identifier{"chess", "moves"}, []string{"game_id", "ply", "color", "san", "uci", "fen_before", "clock_ms", "spent_ms",
-			"eval_cp", "eval_mate", "white_win", "label", "accuracy", "loss", "best_uci", "best_san", "second_uci", "second_loss", "line", "reply", "comment"},
+			"eval_cp", "eval_mate", "white_win", "label", "accuracy", "loss", "best_uci", "best_san", "second_uci", "second_loss", "line", "reply", "comment", "choices"},
 			pgx.CopyFromRows(rows))
 		if err != nil {
 			return err
@@ -535,6 +537,22 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 			where game_id = $1`, id, engine, b.Nodes, b.DeepNodes, res.Accuracy[0], res.Accuracy[1], phases, counts, turning)
 		return err
 	})
+}
+
+// choicesJSON is the engine's choices in the form of the column choices.
+func choicesJSON(cs []review.Choice) string {
+	out := make([]map[string]any, 0, len(cs))
+	for _, c := range cs {
+		v := map[string]any{"san": c.SAN, "uci": c.UCI}
+		if c.Eval.IsMate {
+			v["mate"] = c.Eval.Mate
+		} else {
+			v["cp"] = c.Eval.CP
+		}
+		out = append(out, v)
+	}
+	b, _ := json.Marshal(out) // maps of strings and ints always marshal
+	return string(b)
 }
 
 func notNil(l []string) []string {

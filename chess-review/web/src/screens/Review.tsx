@@ -272,6 +272,12 @@ function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail;
           {cur.loss >= 1 && <span>gave away {cur.loss.toFixed(0)}% of the win</span>}
           {cur.spentMs !== null && <span>took {spent(cur.spentMs)}</span>}
         </p>
+        {cur.choices.length > 1 && (
+          <p className="facts">
+            <span>Engine's top moves:</span>
+            {cur.choices.map((c) => <span key={c.uci}><b>{c.san}</b> {evalText(c, null)}</span>)}
+          </p>
+        )}
         {cur.line.length > 0 && cur.bestUci !== cur.uci && cur.label !== 'best' && (
           <div className="row">
             <button className="quiet" onClick={onLine}>Show the best line</button>
