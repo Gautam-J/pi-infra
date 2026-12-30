@@ -66,6 +66,15 @@ type Move struct {
 	// SecondUCI and SecondLoss describe the engine's second choice.
 	SecondUCI  string
 	SecondLoss float64
+	// Choices are the engine's best moves before the move, best first.
+	Choices []Choice
+}
+
+// Choice is one of the engine's best moves, with its evaluation from White's side.
+type Choice struct {
+	SAN  string
+	UCI  string
+	Eval Eval
 }
 
 // Phase is a part of a game.
@@ -200,6 +209,11 @@ func (in *Input) move(i int, evals []*Eval, inBook bool, done []Move) Move {
 		m.Best = cands[0].Line[0]
 		m.Line = sanLine(p, cands[0].Line, 10)
 		m.BestSAN = m.Line[0]
+	}
+	for _, c := range cands {
+		if san := sanLine(p, c.Line, 1); len(san) > 0 {
+			m.Choices = append(m.Choices, Choice{SAN: san[0], UCI: c.Line[0].UCI(), Eval: c.Eval})
+		}
 	}
 	if len(in.Positions[i+1]) > 0 {
 		m.Reply = sanLine(&played.After, in.Positions[i+1][0].Line, 10)

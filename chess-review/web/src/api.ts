@@ -50,6 +50,8 @@ export interface Ply {
   line: string[]
   reply: string[]
   comment: string
+  /** The engine's best moves before this one, best first, from White's side. */
+  choices: { san: string; uci: string; cp?: number; mate?: number }[]
 }
 
 export interface Phase {
