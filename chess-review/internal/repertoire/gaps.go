@@ -16,7 +16,7 @@ type Gap struct {
 	// percent, when he plays his studies.
 	Share float64 `json:"share"`
 	// Common is how many players near his rating choose this reply, in percent
-	// of the games in the position; nil where the sample is too small.
+	// of the games in the position; 0 is too rare to count, nil a small sample.
 	Common *float64 `json:"common"`
 	// Met counts his own games with it.
 	Met    int   `json:"met"`
@@ -88,7 +88,11 @@ func replies(p *chess.Position, met Met) []reply {
 	}
 	for uci, seen := range met[key] {
 		if !done[uci] {
-			out = append(out, reply{uci: uci, chance: float64(seen.Games) / (w + mine), seen: seen})
+			r := reply{uci: uci, chance: float64(seen.Games) / (w + mine), seen: seen}
+			if total > 0 { // the sample leaves out what is too rare
+				r.common = new(float64)
+			}
+			out = append(out, r)
 		}
 	}
 	return out

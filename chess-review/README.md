@@ -17,6 +17,10 @@ and coaches him on what goes wrong again and again.
 - **Coach.** It names the motif behind each mistake, shows which ones cost the
   most, and mixes his own positions with Lichess puzzles about the same
   motifs. Own positions come back after 1, 3, 7, 21, 60 and 180 days.
+- **Repertoire.** It reads his public Lichess studies, where he writes his
+  lines. It lists the replies that they have no answer to, the most common
+  first; drills the lines from memory; and shows in each game who left them,
+  and where.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind
@@ -56,6 +60,29 @@ memory until a new game or review comes.
 - Less than a minute on the clock is time trouble, in games of three minutes
   or more. Games within 90 minutes of each other are one sitting.
 
+## How the repertoire works
+
+He writes on Lichess only; the app never changes a study. `internal/repertoire`
+joins the chapters of a color into one book by position, so an order of moves
+does not matter.
+
+| Part | Rule |
+|---|---|
+| The color of a study | His choice in the app, else the word White or Black in the name of the study or the chapter, else the side of the board. |
+| His answers | His moves in the study, except the ones that it marks `?`, `??` or `?!`. The first one is the main move, the others count as right too. A bad move of the opponent is a move to answer. |
+| Left out | Chapters from a set position, whole games, and studies that he turned off. The page says why. |
+| How common a reply is | The share in a sample of Lichess games near his rating, which counts as 30 games, together with his own games in the position. The shares along a line are multiplied. |
+| The idea of the engine | The cloud evaluation of Lichess, stored in `chess.position_ideas`. The Pi searches nothing for it. |
+| Drills | A move that he knows comes back after 3, 7, 21, 60 and 180 days, a missed one tomorrow and once more in the same drill. When the study gets a different move, it is new. |
+
+The sample is `internal/popular/moves.tsv.gz`, made by `cmd/popular-moves` from
+a monthly file of [database.lichess.org](https://database.lichess.org) (CC0). The
+opening explorer of Lichess would need a token of his account.
+
+Studies are fetched with the games every 30 minutes, and at once with the button
+on the page. A study that is not public any more is hidden, with its progress
+kept.
+
 ## Sounds
 
 `web/src/sound.ts` makes them with Web Audio from noise and tones. There are no
@@ -88,4 +115,5 @@ The board is [chessground](https://github.com/lichess-org/chessground) of
 Lichess, GPL-3.0. That is fine for a private app; publishing this app would
 put it under the GPL too. The opening names are of
 [chess-openings](https://github.com/lichess-org/chess-openings), CC0.
-Puzzles come from the Lichess API, 30 at a time, when practice needs them.
+Puzzles come from the Lichess API, 30 at a time, when practice needs them. The
+counts of common replies are from the Lichess database, CC0.

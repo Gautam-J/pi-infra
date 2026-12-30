@@ -86,7 +86,7 @@ function FocusList({ focus }: { focus: Focus[] }) {
 function Habits({ habits }: { habits: NonNullable<Overview['habits']> }) {
   return (
     <section>
-      <h2>Fix your repertoire</h2>
+      <h2>Early moves to fix</h2>
       <p className="lead">Early moves that you play again and again, and that cost you each time.</p>
       <div className="habits">
         {habits.map((h) => {

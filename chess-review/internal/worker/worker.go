@@ -178,7 +178,7 @@ func (w *Worker) reviewLoop(ctx context.Context) {
 	}
 	defer stop()
 	for ctx.Err() == nil {
-		job, err := w.Store.Next(ctx)
+		job, err := w.next(ctx)
 		if err != nil {
 			slog.Error("review queue", "err", err)
 		}
@@ -213,6 +213,14 @@ func (w *Worker) reviewLoop(ctx context.Context) {
 			stop() // the engine may be in the middle of a search
 		}
 	}
+}
+
+// next takes a review from the queue. A stop in the middle must not lose one
+// that the database has given out already, so it does not cut the query off.
+func (w *Worker) next(ctx context.Context) (*store.Job, error) {
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return w.Store.Next(c)
 }
 
 // finish stores how a review ended. It works after ctx ended too: the
