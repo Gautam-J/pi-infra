@@ -330,6 +330,28 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
   .player { padding: 0 4px; min-height: 40px; }
   .panel { padding: 0; }
   .review > .empty, .done { grid-column: 1 / -1; }
+
+  /* The review fits the window: the graph under the board, and on the right the
+     moves, then a card of one height that scrolls when it holds more. Nothing
+     above the card changes place from move to move. */
+  html { scrollbar-gutter: stable; }
+  .game-review { --stage: max(100dvh - 256px, min(100dvh - 150px, 520px)); max-width: none; grid-template-columns: minmax(0, var(--stage)) clamp(360px, 30vw, 480px); grid-template-rows: auto auto; justify-content: center; padding-top: 8px; padding-bottom: 8px; }
+  .game-review .stage { max-width: none; }
+  .game-review .graphs { margin-top: 6px; }
+  .game-review .graph-pick { margin-bottom: 4px; }
+  .game-review .graph-pick button { min-height: 28px; }
+  .game-review .panel { display: flex; flex-direction: column; height: max(100dvh - 68px, 600px); }
+  .game-review .controls { flex: none; margin-top: 0; }
+  .game-review .list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .game-review .switch { flex: none; margin-top: 0; }
+  .game-review .tab-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .game-review .moves { height: 100%; max-height: none; }
+  .game-review .moves button { min-height: 34px; }
+  .game-review .bubble { font-size: 15px; line-height: 1.4; }
+  .game-review .bubble .facts b { font: 600 14px var(--sans); color: var(--fg); }
+  .game-review .bubble .row { gap: 8px; }
+  .game-review .bubble .quiet { min-height: 36px; font-size: 14px; padding: 0 12px; }
+  .game-review .card { flex: none; height: 276px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--bg3); }
 }
 @media (min-width: 560px) { .gap-body { grid-template-columns: 240px 1fr; } .gap-body > .fine { grid-column: 1 / -1; } }
 @media (hover: hover) {

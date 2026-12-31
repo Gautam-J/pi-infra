@@ -10,6 +10,7 @@ import { Material } from '../components/Material'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { TimeGraph } from '../components/TimeGraph'
 import { Badge, labelOrder, labels } from '../labels'
+import { useWide } from '../wide'
 import { bad, clock, dateText, evalText, keyMoves, numbered, moveNumber, resultText, sourceName, speedText, spent } from '../lib'
 import { play, playMove } from '../sound'
 
@@ -54,6 +55,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const [flip, setFlip] = useState(false)
   const [tab, setTab] = useState<'report' | 'moves'>(ply ? 'moves' : 'report')
   const [graph, setGraph] = useState<'win' | 'time'>('win')
+  const wide = useWide()
   const timed = g.plies.some((p) => p.spentMs !== null)
   const mine = g.myColor
   const orientation: Color = (mine === 'black') !== flip ? 'black' : 'white'
@@ -144,8 +146,70 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const top: Color = orientation === 'white' ? 'black' : 'white'
   const nextMark = marks.find((m) => m > ply)
 
+  const graphs = reviewed && (
+    <div className="graphs">
+      {timed && (
+        <div className="graph-pick" role="group" aria-label="Graph">
+          <button aria-pressed={graph === 'win'} onClick={() => setGraph('win')}>Who stands better</button>
+          <button aria-pressed={graph === 'time'} onClick={() => setGraph('time')}>Time for each move</button>
+        </div>
+      )}
+      {(graph === 'win' || !timed
+        ? <EvalGraph plies={g.plies} ply={ply} marks={marks} turning={g.turningPly} mine={mine} blackFirst={blackFirst} onPick={(p) => goTo(p, true)} />
+        : <TimeGraph plies={g.plies} ply={ply} mine={mine ?? 'white'} blackFirst={blackFirst} onPick={goTo} />)}
+      {timed && graph === 'time' && <p className="fine">{mine ? 'Your' : "White's"} moves go up, {mine ? 'theirs' : "Black's"} go down. A colored bar is a big mistake.</p>}
+    </div>
+  )
+  const card = (side || ply > 0 || !reviewed) && (
+    <div className="card" key="card">
+      {side?.kind === 'line' && (
+        <div className="bubble">
+          <Badge label={side.study ? 'book' : side.reply ? cur!.label! : 'best'} size={30} />
+          <div>
+            <b>{side.study ? 'From your study' : side.reply ? `What ${cur!.san} allows` : "The engine's line"}</b>
+            <p className="line">{side.sans.map((s, i) => (
+              <button key={i} aria-pressed={i + 1 === side.at} onClick={() => walk(side, i + 1)}>{s}</button>
+            ))}</p>
+            <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
+          </div>
+        </div>
+      )}
+      {side?.kind === 'retry' && (
+        <div className="bubble" aria-live="polite">
+          <Badge label={side.state === 'right' ? 'best' : side.state === 'wrong' ? 'miss' : 'great'} size={30} />
+          <div>
+            <b>{{ try: `Find a better move for ${cur?.color}`, wrong: 'Not that one', right: 'That is it' }[side.state]}</b>
+            <p>{{ try: `You played ${cur?.san} here.`, wrong: 'Have another go.', right: `In the game, ${cur?.san}: ${cur?.comment}` }[side.state]}</p>
+            <div className="row">
+              {side.state !== 'right' && <button className="quiet" onClick={showLine}>Show me</button>}
+              <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!side && left?.ply === ply && ply > 0 && (
+        <div className="left-here"><Badge label="book" size={20} /><span>{leftText(g, left)}</span>
+          {left.study.length > 0 && <button className="link" onClick={showStudy}>Show my line</button>}</div>
+      )}
+      {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onReply={showReply} onRetry={retry} />}
+
+      {!reviewed && <Waiting g={g} onReview={onReview} asked={asked} />}
+    </div>
+  )
+  const list = (
+    <div className="list" key="list">
+      <div className="switch" role="tablist">
+        <button role="tab" aria-selected={tab === 'report'} onClick={() => setTab('report')}>Report</button>
+        <button role="tab" aria-selected={tab === 'moves'} onClick={() => setTab('moves')}>Moves</button>
+      </div>
+      <div className="tab-body" key={tab}>{tab === 'report'
+        ? <Report g={g} onStudy={showStudy} goTo={goTo} blackFirst={blackFirst} onReview={onReview} asked={asked} />
+        : <Moves g={g} ply={ply} goTo={goTo} blackFirst={blackFirst} />}</div>
+    </div>
+  )
+
   return (
-    <div className="review">
+    <div className="review game-review">
       <div className="bar">
         <Back />
         <div className="bar-title">
@@ -168,6 +232,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
             round={side?.kind === 'retry' ? side.round : 0} />
         </div>
         <Player g={g} color={orientation} ply={ply} fen={fen} />
+        {wide && graphs}
       </div>
 
       <div className="panel">
@@ -180,57 +245,9 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <button aria-label="Turn the board" onClick={() => setFlip(!flip)}>⇅</button>
         </div>
 
-        {reviewed && timed && (
-          <div className="graph-pick" role="group" aria-label="Graph">
-            <button aria-pressed={graph === 'win'} onClick={() => setGraph('win')}>Who stands better</button>
-            <button aria-pressed={graph === 'time'} onClick={() => setGraph('time')}>Time for each move</button>
-          </div>
-        )}
-        {reviewed && (graph === 'win' || !timed
-          ? <EvalGraph plies={g.plies} ply={ply} marks={marks} turning={g.turningPly} mine={mine} blackFirst={blackFirst} onPick={(p) => goTo(p, true)} />
-          : <TimeGraph plies={g.plies} ply={ply} mine={mine ?? 'white'} blackFirst={blackFirst} onPick={goTo} />)}
-        {reviewed && timed && graph === 'time' && <p className="fine">{mine ? 'Your' : "White's"} moves go up, {mine ? 'theirs' : "Black's"} go down. A colored bar is a big mistake.</p>}
-
-        {side?.kind === 'line' && (
-          <div className="bubble">
-            <Badge label={side.study ? 'book' : side.reply ? cur!.label! : 'best'} size={30} />
-            <div>
-              <b>{side.study ? 'From your study' : side.reply ? `What ${cur!.san} allows` : "The engine's line"}</b>
-              <p className="line">{side.sans.map((s, i) => (
-                <button key={i} aria-pressed={i + 1 === side.at} onClick={() => walk(side, i + 1)}>{s}</button>
-              ))}</p>
-              <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
-            </div>
-          </div>
-        )}
-        {side?.kind === 'retry' && (
-          <div className="bubble" aria-live="polite">
-            <Badge label={side.state === 'right' ? 'best' : side.state === 'wrong' ? 'miss' : 'great'} size={30} />
-            <div>
-              <b>{{ try: `Find a better move for ${cur?.color}`, wrong: 'Not that one', right: 'That is it' }[side.state]}</b>
-              <p>{{ try: `You played ${cur?.san} here.`, wrong: 'Have another go.', right: `In the game, ${cur?.san}: ${cur?.comment}` }[side.state]}</p>
-              <div className="row">
-                {side.state !== 'right' && <button className="quiet" onClick={showLine}>Show me</button>}
-                <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
-              </div>
-            </div>
-          </div>
-        )}
-        {!side && left?.ply === ply && ply > 0 && (
-          <div className="left-here"><Badge label="book" size={20} /><span>{leftText(g, left)}</span>
-            {left.study.length > 0 && <button className="link" onClick={showStudy}>Show my line</button>}</div>
-        )}
-        {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onReply={showReply} onRetry={retry} />}
-
-        {!reviewed && <Waiting g={g} onReview={onReview} asked={asked} />}
-
-        <div className="switch" role="tablist">
-          <button role="tab" aria-selected={tab === 'report'} onClick={() => setTab('report')}>Report</button>
-          <button role="tab" aria-selected={tab === 'moves'} onClick={() => setTab('moves')}>Moves</button>
-        </div>
-        {tab === 'report'
-          ? <Report g={g} onStudy={showStudy} goTo={goTo} blackFirst={blackFirst} onReview={onReview} asked={asked} />
-          : <Moves g={g} ply={ply} goTo={goTo} blackFirst={blackFirst} />}
+        {/* On a wide screen the list stands above the card, in a place of its
+            own: what the engine says about a move never pushes it around. */}
+        {wide ? <>{list}{card}</> : <>{graphs}{card}{list}</>}
       </div>
     </div>
   )

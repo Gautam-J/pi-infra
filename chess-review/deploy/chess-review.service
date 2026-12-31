@@ -21,9 +21,10 @@ RestartSec=10
 TimeoutStopSec=20
 
 # Be the last to get the CPU and the first to go when memory is short, so
-# that a review never disturbs Postgres, Outline or LifeOS. One core for
-# Stockfish, and a little for the pages while it works.
-CPUQuota=130%
+# that a review never disturbs Postgres, Outline or LifeOS. Three cores for
+# Stockfish 19 on 3 threads (CHESS_THREADS=3); the low weight still lets
+# every other service go first.
+CPUQuota=300%
 CPUWeight=20
 Nice=10
 IOSchedulingClass=idle
