@@ -40,8 +40,8 @@ func Analyse(ctx context.Context, e Searcher, g *chess.Game, b Budget, pause fun
 		}
 		var c []Candidate
 		for _, l := range lines {
-			if moves := parseLine(p, l.PV); len(moves) > 0 {
-				c = append(c, Candidate{Eval: fromScore(l.Score, p.Turn()), Line: moves})
+			if one, ok := FromLine(p, l); ok {
+				c = append(c, one)
 			}
 		}
 		in.Positions[i] = c
@@ -64,6 +64,13 @@ func Analyse(ctx context.Context, e Searcher, g *chess.Game, b Budget, pause fun
 		}
 	}
 	return Run(in), nil
+}
+
+// FromLine reads a line of the engine for a position. ok is false when it
+// holds no legal move.
+func FromLine(p *chess.Position, l engine.Line) (c Candidate, ok bool) {
+	c = Candidate{Eval: fromScore(l.Score, p.Turn()), Line: parseLine(p, l.PV)}
+	return c, len(c.Line) > 0
 }
 
 func parseLine(p *chess.Position, pv []string) []chess.Move {

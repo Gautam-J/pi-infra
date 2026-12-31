@@ -21,12 +21,27 @@ type Score struct {
 	IsMate bool
 }
 
+// value orders scores: a mate is worth more than all centipawns, and a quick
+// one more than a slow one.
+func (s Score) value() int {
+	switch {
+	case !s.IsMate:
+		return s.CP
+	case s.Mate > 0:
+		return 1_000_000 - s.Mate
+	}
+	return -1_000_000 - s.Mate
+}
+
 // Line is one line of play that the engine found.
 type Line struct {
 	Score Score
 	Depth int
 	// PV holds the moves in UCI notation, best first.
 	PV []string
+	// bound says that the search of this line did not end: the score is only
+	// a limit on the real one.
+	bound bool
 }
 
 // Config says how to run the engine.
@@ -137,6 +152,12 @@ func (e *Engine) NewGame(ctx context.Context) error {
 // lines, best first. After an error, ctx's end included, the engine is not
 // usable any more: close it.
 func (e *Engine) Analyse(ctx context.Context, fen string, nodes, multi int) ([]Line, error) {
+	return e.AnalyseMoves(ctx, fen, nil, nodes, multi)
+}
+
+// AnalyseMoves does the same for some of the moves of a position, in UCI
+// notation. With none, it looks at all of them.
+func (e *Engine) AnalyseMoves(ctx context.Context, fen string, moves []string, nodes, multi int) ([]Line, error) {
 	if strings.ContainsAny(fen, "\r\n") {
 		return nil, errors.New("engine: the position holds a line break")
 	}
@@ -146,33 +167,69 @@ func (e *Engine) Analyse(ctx context.Context, fen string, nodes, multi int) ([]L
 		}
 		e.multi = multi
 	}
-	if err := e.send("position fen "+fen, fmt.Sprintf("go nodes %d", nodes)); err != nil {
+	search := fmt.Sprintf("go nodes %d", nodes)
+	if len(moves) > 0 {
+		search += " searchmoves " + strings.Join(moves, " ")
+	}
+	if err := e.send("position fen "+fen, search); err != nil {
 		return nil, fmt.Errorf("engine: %w", err)
 	}
-	found := make([]Line, multi)
+	var r reports
 	err := e.until(ctx, func(l string) bool {
 		if n, line, ok := parseInfo(l); ok && n <= multi {
-			found[n-1] = line
+			r.add(n, line)
 		}
 		return strings.HasPrefix(l, "bestmove")
 	})
 	if err != nil {
 		return nil, fmt.Errorf("engine: %w", err)
 	}
-	var out []Line
-	for _, l := range found {
-		if len(l.PV) > 0 {
-			out = append(out, l)
-		}
-	}
+	out := r.best()
 	if len(out) == 0 {
 		return nil, errors.New("engine: no line for the position")
 	}
 	return out, nil
 }
 
+// reports follows a search. The engine reports its lines together, best
+// first, again and again. The node limit mostly stops it in the middle of a
+// depth: its last report then mixes that depth with the one before, and one
+// score in it can be a mere limit. Such lines do not compare, and a list put
+// together from two reports can hold a move twice. So the answer is the last
+// report in which all lines have the same depth and a real score, best first.
+type reports struct {
+	now, whole, last []Line
+}
+
+func (r *reports) add(n int, l Line) {
+	if n == 1 {
+		r.now = nil
+	}
+	if n != len(r.now)+1 {
+		return
+	}
+	r.now = append(r.now, l)
+	if len(r.now) >= len(r.last) {
+		r.last = r.now
+	}
+	for i, o := range r.now {
+		if o.bound || o.Depth != l.Depth || (i > 0 && o.Score.value() > r.now[i-1].Score.value()) {
+			return
+		}
+	}
+	if len(r.now) >= len(r.whole) {
+		r.whole = r.now
+	}
+}
+
+func (r *reports) best() []Line {
+	if len(r.whole) < len(r.last) {
+		return r.last // stopped before the end of the first depth
+	}
+	return r.whole
+}
+
 // parseInfo reads a line "info depth 12 multipv 1 score cp 31 ... pv e2e4".
-// Bounds are not evaluations, so it leaves them out.
 func parseInfo(l string) (multipv int, line Line, ok bool) {
 	f := strings.Fields(l)
 	if len(f) == 0 || f[0] != "info" {
@@ -182,8 +239,10 @@ func parseInfo(l string) (multipv int, line Line, ok bool) {
 	scored := false
 	for i := 1; i+1 < len(f); i++ {
 		switch f[i] {
-		case "string", "lowerbound", "upperbound":
+		case "string":
 			return 0, line, false
+		case "lowerbound", "upperbound":
+			line.bound = true
 		case "depth":
 			line.Depth, _ = strconv.Atoi(f[i+1])
 		case "multipv":

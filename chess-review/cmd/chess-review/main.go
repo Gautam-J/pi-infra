@@ -26,6 +26,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/engine"
 	"github.com/Gautam-J/chess-review/internal/lichess"
+	"github.com/Gautam-J/chess-review/internal/repair"
 	"github.com/Gautam-J/chess-review/internal/repertoire"
 	"github.com/Gautam-J/chess-review/internal/review"
 	"github.com/Gautam-J/chess-review/internal/store"
@@ -40,7 +41,9 @@ const usage = `usage: chess-review <command>
   serve                  serve the app on CHESS_LISTEN (127.0.0.1:8700)
   migrate --live         apply the migrations to CHESS_MIGRATE_DATABASE_URL
   migrate down --live    revert the newest migration
-  engine                 search one position and print the speed of the engine`
+  engine                 search one position and print the speed of the engine
+  fix-choices            count the games whose lists of top moves repeat a move
+  fix-choices --live     correct these lists in CHESS_DATABASE_URL`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -55,6 +58,8 @@ func main() {
 		err = migrate(os.Args[2:])
 	case "engine":
 		err = tryEngine()
+	case "fix-choices":
+		err = fixChoices(os.Args[2:])
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -122,7 +127,29 @@ func readSettings() (s settings, err error) {
 	return s, nil
 }
 
+func (s settings) limits() worker.Limits {
+	return worker.Limits{MaxTemp: float64(s.maxTemp), ResumeTemp: float64(s.maxTemp) - 6, MinFreeMB: s.minFree,
+		TempFile: "/sys/class/thermal/thermal_zone0/temp", MemFile: "/proc/meminfo"}
+}
+
 func enginePath() string { return envOr("CHESS_ENGINE", "/usr/games/stockfish") }
+
+func connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, errors.New("cannot read CHESS_DATABASE_URL") // the error would hold the password
+	}
+	cfg.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	return pool, nil
+}
 
 func serve() error {
 	env, err := requireEnv("CHESS_DATABASE_URL", "CF_ACCESS_TEAM", "CHESS_AUD")
@@ -139,20 +166,11 @@ func serve() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	cfg, err := pgxpool.ParseConfig(env[0])
+	pool, err := connect(ctx, env[0])
 	if err != nil {
-		return errors.New("cannot read CHESS_DATABASE_URL") // the error would hold the password
-	}
-	cfg.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return fmt.Errorf("database: %w", err)
+		return err
 	}
 	defer pool.Close()
-	if err := pool.Ping(ctx); err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
 
 	users := map[string]string{"lichess": os.Getenv("CHESS_LICHESS_USER"), "chesscom": os.Getenv("CHESS_CHESSCOM_USER")}
 	db := store.New(pool, users)
@@ -162,9 +180,8 @@ func serve() error {
 		Store: db, Studies: lines,
 		Engine: engine.Config{Path: enginePath(), Threads: s.threads, HashMB: s.hash},
 		Budget: review.Budget{Nodes: s.nodes, DeepNodes: s.deep},
-		Limits: worker.Limits{MaxTemp: float64(s.maxTemp), ResumeTemp: float64(s.maxTemp) - 6, MinFreeMB: s.minFree,
-			TempFile: "/sys/class/thermal/thermal_zone0/temp", MemFile: "/proc/meminfo"},
-		Every: time.Duration(s.every) * time.Minute,
+		Limits: s.limits(),
+		Every:  time.Duration(s.every) * time.Minute,
 	}
 	if u := users["lichess"]; u != "" {
 		w.Accounts = append(w.Accounts, worker.Account{Source: "lichess", User: u, Client: site})
@@ -273,4 +290,56 @@ func tryEngine() error {
 	game := time.Duration((65*float64(s.nodes) + 22*float64(s.deep)) / perSecond * float64(time.Second))
 	fmt.Printf("%s: depth %d, %.0f nodes a second, about %s for a usual game\n", e.Name(), lines[0].Depth, perSecond, game.Round(time.Second))
 	return nil
+}
+
+// fixChoices corrects the lists of top moves that a version before 3.5
+// stored with a repeat. A stop loses at most one game's work: the next run
+// goes on with the lists that are left.
+func fixChoices(args []string) error {
+	live := len(args) == 1 && args[0] == "--live"
+	if len(args) > 0 && !live {
+		return fmt.Errorf("unexpected arguments %q", args)
+	}
+	env, err := requireEnv("CHESS_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	s, err := readSettings()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	pool, err := connect(ctx, env[0])
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	db := store.New(pool, nil)
+	ids, err := db.RepeatedChoices(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d games with a repeated move\n", len(ids))
+	if !live || len(ids) == 0 {
+		return nil
+	}
+	e, err := engine.Start(ctx, engine.Config{Path: enginePath(), Threads: s.threads, HashMB: s.hash})
+	if err != nil {
+		return err
+	}
+	defer e.Close()
+	start := time.Now()
+	r, err := repair.Choices(ctx, db, e, review.Budget{Nodes: s.nodes, DeepNodes: s.deep}, s.limits().Wait,
+		func(games, of int, r repair.Report) {
+			if games%10 == 0 {
+				fmt.Printf("%d of %d games, %d moves, %s\n", games, of, r.Moves, time.Since(start).Round(time.Second))
+			}
+		})
+	for _, l := range r.Labels {
+		fmt.Println("label:", l)
+	}
+	fmt.Printf("corrected %d moves in %d games in %s: %d labels changed, %d positions to practise came and %d went, %d scores capped, %d moves kept their label unchecked, %d skipped\n",
+		r.Moves, r.Games, time.Since(start).Round(time.Second), len(r.Labels), r.DrillsOn, r.DrillsOff, r.Capped, r.Kept, r.Skipped)
+	return err
 }

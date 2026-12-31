@@ -539,6 +539,80 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 	})
 }
 
+// RepeatedChoices returns the reviewed games in which a list of the engine's
+// top moves holds a move twice.
+func (s *Store) RepeatedChoices(ctx context.Context) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `select distinct m.game_id from chess.moves m join chess.reviews r using (game_id)
+		where r.status = 'done' and jsonb_array_length(m.choices) > (select count(distinct c->>'uci') from jsonb_array_elements(m.choices) c)
+		order by 1`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// ChoicesFix is a corrected list of the engine's top moves, with what depends
+// on it. Old is the list that it replaces. Drill is nil when it stays.
+type ChoicesFix struct {
+	Ply        int
+	Old        json.RawMessage
+	Choices    []review.Choice
+	SecondUCI  string
+	SecondLoss float64
+	Label      string
+	Comment    string
+	Drill      *bool
+}
+
+// FixChoices stores the corrections of one game, all or none: ok is false
+// when the game has a new review meanwhile. With counts, it counts the labels
+// of the game again. What he practised stays.
+func (s *Store) FixChoices(ctx context.Context, id int64, fixes []ChoicesFix, counts bool) (ok bool, err error) {
+	errChanged := errors.New("changed")
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var done bool
+		if err := tx.QueryRow(ctx, `select status = 'done' from chess.reviews where game_id = $1 for update`, id).Scan(&done); err != nil {
+			return err
+		}
+		if !done {
+			return errChanged
+		}
+		for _, f := range fixes {
+			var second *string
+			var loss *float64
+			if f.SecondUCI != "" {
+				second, loss = &f.SecondUCI, &f.SecondLoss
+			}
+			tag, err := tx.Exec(ctx, `update chess.moves set choices = $4, second_uci = $5, second_loss = $6, label = $7, comment = $8
+				where game_id = $1 and ply = $2 and choices = $3::jsonb`, id, f.Ply, string(f.Old), choicesJSON(f.Choices), second, loss, f.Label, f.Comment)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return errChanged
+			}
+			if f.Drill != nil {
+				if _, err := tx.Exec(ctx, `update chess.mistakes set drill = $3 where game_id = $1 and ply = $2`, id, f.Ply, *f.Drill); err != nil {
+					return err
+				}
+			}
+		}
+		if !counts {
+			return nil
+		}
+		_, err := tx.Exec(ctx, `update chess.reviews set counts = (
+				select jsonb_build_object('white', coalesce(jsonb_object_agg(label, n) filter (where color = 'white'), '{}'),
+					'black', coalesce(jsonb_object_agg(label, n) filter (where color = 'black'), '{}'))
+				from (select color, label, count(*) n from chess.moves where game_id = $1 group by 1, 2) l)
+			where game_id = $1`, id)
+		return err
+	})
+	if errors.Is(err, errChanged) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // choicesJSON is the engine's choices in the form of the column choices.
 func choicesJSON(cs []review.Choice) string {
 	out := make([]map[string]any, 0, len(cs))

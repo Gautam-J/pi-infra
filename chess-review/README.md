@@ -103,6 +103,8 @@ is asked for in the app goes before the backlog.
 - `make build` builds the web app and then `bin/chess-review`; `make arm64`
   builds the binary for the Pi on any machine.
 - `chess-review engine` prints how fast the engine is here.
+- `chess-review fix-choices` counts the reviews of a version before 3.5 whose
+  list of top moves holds a move twice; with `--live` it corrects the lists.
 - For work on the web app: `go test -tags e2e ./internal/e2e -run TestServe
   -timeout 0` serves the API on port 8701 with a stand-in for Access (it needs
   `CHESS_E2E_DATABASE_URL`), and `npm --prefix web run dev` the pages.
