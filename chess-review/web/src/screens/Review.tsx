@@ -246,8 +246,9 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
         </div>
 
         {/* On a wide screen the list stands above the card, in a place of its
-            own: what the engine says about a move never pushes it around. */}
-        {wide ? <>{list}{card}</> : <>{graphs}{card}{list}</>}
+            own: what the engine says about a move never pushes it around. On a
+            phone the card comes right after the board, and the graph last. */}
+        {wide ? <>{list}{card}</> : <>{card}{list}{graphs}</>}
       </div>
     </div>
   )

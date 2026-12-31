@@ -317,6 +317,31 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .practice .stage { max-width: min(100vw, 66dvh); }
 .done { text-align: center; padding: 60px 20px; display: grid; justify-items: center; gap: 12px; }
 
+/* The review on a phone: the board and the card fill the first screen, with the
+   buttons at its bottom. The moves and the graph come when he scrolls. */
+@media (max-width: 899.98px) {
+  .game-review .bar { min-height: 48px; padding-block: 2px; }
+  .game-review .bar-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .game-review { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(58px + var(--safe-b)); }
+  .game-review .controls { position: fixed; inset: auto 0 0; z-index: 15; margin: 0; padding: 6px 12px calc(6px + var(--safe-b)); background: var(--dim); border-top: 1px solid var(--bg3); }
+  .game-review .panel { padding-bottom: 16px; }
+  .game-review .card { min-height: clamp(0px, 100dvh - env(safe-area-inset-top, 0px) - var(--safe-b) - min(100vw, 62dvh + 60px) - 149px, 260px); padding-top: 4px; }
+  .game-review .switch { margin-top: 0; }
+  .game-review .graphs { margin-top: 20px; }
+  .game-review .bubble { gap: 10px; margin-top: 4px; padding: 9px 12px 10px; font-size: 15px; line-height: 1.4; }
+  .game-review .bubble > svg { width: 24px; height: 24px; }
+  .game-review .bubble > div > b { font-size: 17px; line-height: 24px; }
+  /* Only the title stands beside the badge: the text has the whole width. */
+  .game-review .bubble > div > :not(b, .turning) { margin-left: -34px; }
+  .game-review .bubble p { margin-top: 2px; }
+  .game-review .bubble .turning { float: right; line-height: 24px; }
+  .game-review .bubble .facts { gap: 2px 12px; }
+  .game-review .bubble .facts b { font: 600 14px var(--sans); color: var(--fg); }
+  .game-review .bubble .row { gap: 5px; margin-top: 8px; }
+  .game-review .bubble .quiet { min-height: 40px; font-size: 14px; padding: 0 7px; }
+  .game-review .bubble .line + .quiet { padding: 0 12px; }
+  .game-review .left-here { margin-top: 4px; font-size: 14px; }
+}
 @media (min-width: 900px) {
   .app { padding: 0 0 0 200px; }
   .app.full { padding-left: 200px; }
