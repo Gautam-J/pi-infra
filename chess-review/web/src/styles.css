@@ -414,14 +414,16 @@ p.said { padding: 2px 8px 6px 44px; }
 .details button.link { padding: 0; font-weight: 400; color: var(--fg2); }
 .edit-details { width: min(440px, 100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 18px; color: var(--fg); background: var(--bg1); border: 1px solid var(--bg3); border-radius: 16px; }
 .edit-details::backdrop { background: rgb(20 22 23 / .7); }
-.edit-details label, .edit-details legend { font-size: 14px; color: var(--fg2); }
+.edit-details label, .edit-details .fields > span { font-size: 14px; color: var(--fg2); }
 .edit-details label { display: grid; grid-template-columns: 62px 1fr; align-items: center; margin-top: 8px; }
 .edit-details input, .edit-details select { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; font: 16px var(--sans); color: var(--fg); background: var(--dim); border: 1px solid var(--bg3); border-radius: 10px; }
-.edit-details select { padding: 0 2px 0 8px; }
+/* Safari draws its own small select box unless the appearance is off. */
+.edit-details select { padding: 0 18px 0 9px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; background: linear-gradient(45deg, transparent 50%, var(--fg2) 50%) right 11px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--fg2) 50%) right 6px center / 5px 5px no-repeat, var(--dim); }
 .edit-details select:disabled { opacity: .45; }
-.edit-details fieldset { display: grid; gap: 6px; align-items: center; margin: 8px 0 0; padding: 0; border: 0; }
-.edit-details legend { float: left; padding: 0; }
-.day { grid-template-columns: 56px 1fr 1fr 1fr; }
+/* Not a fieldset: Safari gives its legend a row of its own. */
+.edit-details .fields { display: grid; gap: 6px; align-items: center; margin-top: 8px; }
+.day { grid-template-columns: 56px 1.1fr 1.2fr .95fr; }
+.edit-details .day input { padding: 0 9px; }
 .result-pick { grid-template-columns: 56px repeat(4, 1fr); }
 .result-pick button { min-height: 44px; border-radius: 10px; background: var(--bg3); font-weight: 600; font-variant-numeric: tabular-nums; }
 .result-pick button[aria-pressed='true'] { background: var(--fg); color: var(--bg); }

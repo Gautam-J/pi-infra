@@ -41,7 +41,7 @@ export function EditDetails({ tags, onDone, onClose }: { tags?: Tags; onDone: (c
         {texts.map(({ key, hint }) => (
           <label key={key}>{key}<input value={form[key]} onChange={(e) => set(key, e.target.value)} placeholder={hint} maxLength={200} autoComplete="off" /></label>
         ))}
-        <fieldset className="day"><legend>Date</legend>
+        <div className="fields day" role="group" aria-label="Date"><span aria-hidden="true">Date</span>
           <input aria-label="Year" inputMode="numeric" maxLength={4} placeholder="Year" autoComplete="off" value={day.year} onChange={(e) => setDay({ ...day, year: e.target.value.replace(/\D/g, '') })} />
           <select aria-label="Month" value={day.month} disabled={!day.year} onChange={(e) => {
             const month = e.target.value
@@ -52,14 +52,14 @@ export function EditDetails({ tags, onDone, onClose }: { tags?: Tags; onDone: (c
           <select aria-label="Day" value={day.day} disabled={!day.year || !day.month} onChange={(e) => setDay({ ...day, day: e.target.value })}>
             <option value="">Day</option>{Array.from({ length: day.month ? daysIn(day.year, day.month) : 0 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
           </select>
-        </fieldset>
+        </div>
         {badYear && <p className="warn">Write the year with four digits.</p>}
         <label>Round<input value={form.Round} onChange={(e) => set('Round', e.target.value)} maxLength={40} autoComplete="off" /></label>
-        <fieldset className="result-pick"><legend>Result</legend>
+        <div className="fields result-pick" role="group" aria-label="Result"><span aria-hidden="true">Result</span>
           {results.map(([v, text]) => (
             <button key={v} type="button" aria-pressed={(form.Result || '*') === v} onClick={() => set('Result', v === '*' && !first.Result ? '' : v)}>{text}</button>
           ))}
-        </fieldset>
+        </div>
         <div className="row">
           <button className="primary" disabled={badYear}>Done</button>
           <button type="button" className="quiet" onClick={onClose}>Cancel</button>
