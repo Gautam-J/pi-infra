@@ -28,6 +28,18 @@ export function Badge({ label, size = 20 }: { label: LabelName; size?: number })
   )
 }
 
+/** The marks that he gives a move himself, as PGN has them. */
+export const glyphs: { glyph: string; name: string; badge: LabelName | 'interesting'; color: string }[] = [
+  { glyph: '!!', name: 'Brilliant move', badge: 'brilliant', color: labels.brilliant.color },
+  { glyph: '!', name: 'Good move', badge: 'great', color: labels.great.color },
+  { glyph: '!?', name: 'Interesting move', badge: 'interesting', color: '#b48ead' },
+  { glyph: '?!', name: 'Dubious move', badge: 'inaccuracy', color: labels.inaccuracy.color },
+  { glyph: '?', name: 'Mistake', badge: 'mistake', color: labels.mistake.color },
+  { glyph: '??', name: 'Blunder', badge: 'blunder', color: labels.blunder.color },
+]
+
+const interesting = `<circle cx="12" cy="12" r="11" fill="#b48ead"/><g fill="#1d2021"><path d="M6.200 5.600h3l-.6 8.300H6.800z"/><circle cx="7.700" cy="17.300" r="1.400"/><path d="M12.200 9.200a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.100-1.500 2.200" fill="none" stroke="#1d2021" stroke-width="2.100" stroke-linecap="round"/><circle cx="15.200" cy="17.300" r="1.400"/></g>`
+
 /** The badge in the corner of a square, in the 100 by 100 box of the board. */
-export const badgeOnSquare = (l: LabelName, rightEdge: boolean, topEdge: boolean) =>
-  `<g transform="translate(${rightEdge ? 47 : 62} ${topEdge ? 1 : -14}) scale(2.15)"><circle cx="12" cy="13" r="11.600" fill="#1d2021" opacity=".35"/>${disc(l)}</g>`
+export const badgeOnSquare = (l: LabelName | 'interesting', rightEdge: boolean, topEdge: boolean) =>
+  `<g transform="translate(${rightEdge ? 47 : 62} ${topEdge ? 1 : -14}) scale(2.15)"><circle cx="12" cy="13" r="11.600" fill="#1d2021" opacity=".35"/>${l === 'interesting' ? interesting : disc(l)}</g>`

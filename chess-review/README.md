@@ -21,6 +21,10 @@ and coaches him on what goes wrong again and again.
   lines. It lists the replies that they have no answer to, the most common
   first; drills the lines from memory; and shows in each game who left them,
   and where.
+- **Analysis.** A board for any game or puzzle: he pastes a PGN or a FEN,
+  starts from the first position, or sets one up. It shows the three best lines
+  and a live score, takes variations, comments, move marks and arrows, and
+  keeps what he saves.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind
@@ -83,6 +87,21 @@ Studies are fetched with the games every 30 minutes, and at once with the button
 on the page. A study that is not public any more is hidden, with its progress
 kept.
 
+## How the analysis board works
+
+The engine is a small Stockfish 19 in WebAssembly that runs in his browser
+(`web/src/engine`), so the Pi does nothing for it. Its network is much smaller
+than the one of the reviews, so a score can differ a little from a review. It
+thinks for 12 seconds on a position, or 90 on his word, and stops when the page
+is in the background. `web/src/engine.ts` shows only whole reports, by the rule
+of `internal/engine`.
+
+An analysis is a tree of moves in `chess.analyses`, as `analysis.Doc`. The
+server reads a pasted text, and plays every move before it stores one. Changes
+that are not saved yet stay in the browser (`web/src/drafts.ts`). A save on a
+second device over a newer one asks first. The policy of the page allows
+WebAssembly (`wasm-unsafe-eval`), and nothing else is new in it.
+
 ## Sounds
 
 `web/src/sound.ts` makes them with Web Audio from noise and tones. There are no
@@ -116,6 +135,8 @@ Settings are in `deploy/.env.example`.
 The board is [chessground](https://github.com/lichess-org/chessground) of
 Lichess, GPL-3.0. That is fine for a private app; publishing this app would
 put it under the GPL too. The opening names are of
-[chess-openings](https://github.com/lichess-org/chess-openings), CC0.
+[chess-openings](https://github.com/lichess-org/chess-openings), CC0. The
+engine in the browser is [Stockfish.js](https://github.com/nmrugg/stockfish.js),
+GPL-3.0.
 Puzzles come from the Lichess API, 30 at a time, when practice needs them. The
 counts of common replies are from the Lichess database, CC0.

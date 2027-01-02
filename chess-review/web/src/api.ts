@@ -1,3 +1,5 @@
+import type { Doc } from './tree'
+
 export type LabelName =
   | 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'forced'
   | 'inaccuracy' | 'mistake' | 'miss' | 'blunder'
@@ -175,13 +177,16 @@ export interface Item {
   title: string
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status = 0) { super(message); this.status = status }
+}
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   let r: Response
   try {
-    r = await fetch(path, body === undefined ? undefined : {
-      method: 'POST',
+    r = await fetch(path, body === undefined ? { method } : {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
@@ -194,7 +199,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     throw new ApiError(r.ok ? 'Your sign-in ran out. Reload the page.' : `The server answered ${r.status}.`)
   }
   const data = await r.json()
-  if (!r.ok) throw new ApiError(data.error ?? `The server answered ${r.status}.`)
+  if (!r.ok) throw new ApiError(data.error ?? `The server answered ${r.status}.`, r.status)
   return data as T
 }
 
@@ -253,3 +258,6 @@ export interface Repertoire {
 
 export interface DrillStep { uci: string; san: string; mine: boolean; ask: boolean; position?: string; note?: string; marks?: Mark[]; also?: string[] }
 export interface Drill { side: Color; name: string; opening?: string; url: string; moves: DrillStep[] }
+
+export interface AnalysisRow { id: number; name: string; fen: string; flipped: boolean; result: string | null; updatedAt: string }
+export interface Analysis { id: number; name: string; doc: Doc; version: number; updatedAt: string }

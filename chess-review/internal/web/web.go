@@ -96,6 +96,12 @@ func NewRouter(d Deps) http.Handler {
 	r.Post("/api/repertoire/studies/{id}", a.chooseStudy)
 	r.Get("/api/repertoire/drill", a.drill)
 	r.Post("/api/repertoire/attempts", a.lineAttempt)
+	r.Get("/api/analyses", a.analyses)
+	r.Post("/api/analyses", a.addAnalysis)
+	r.Post("/api/analyses/read", a.readAnalysis)
+	r.Get("/api/analyses/{id}", a.analysis)
+	r.Put("/api/analyses/{id}", a.saveAnalysis)
+	r.Delete("/api/analyses/{id}", a.deleteAnalysis)
 	r.Handle("/api/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	}))
@@ -103,13 +109,15 @@ func NewRouter(d Deps) http.Handler {
 	return headers(d.Check.Require(http.NewCrossOriginProtection().Handler(r)))
 }
 
+// headers sets the rules for the browser. The engine of the analysis board is
+// WebAssembly, which needs a word of its own in the policy.
 func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 		next.ServeHTTP(w, r)
 	})
 }

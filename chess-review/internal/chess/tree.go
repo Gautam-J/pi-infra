@@ -32,6 +32,7 @@ type Tree struct {
 	Tags  map[string]string
 	Start Position
 	Note  string
+	Marks []Mark
 	Next  []*Branch
 }
 
@@ -92,7 +93,7 @@ func ParseTree(text string) (*Tree, error) {
 			case fresh:
 				early, earlyMarks = join(early, note), append(earlyMarks, marks...)
 			case len(path) == 0:
-				t.Note = join(t.Note, note)
+				t.Note, t.Marks = join(t.Note, note), append(t.Marks, marks...)
 			default:
 				b := path[len(path)-1]
 				b.Note, b.Marks = join(b.Note, note), append(b.Marks, marks...)

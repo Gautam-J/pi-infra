@@ -267,3 +267,65 @@ func TestRepertoire(t *testing.T) {
 		t.Errorf("lines without a study: %v", g["lines"])
 	}
 }
+
+func TestAnalyses(t *testing.T) {
+	e := setup(t)
+	if resp, err := http.Get(e.url + "/"); err != nil || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'self' 'wasm-unsafe-eval';") {
+		t.Errorf("the page cannot start the engine: %v", err)
+	}
+	send := func(method, path string, body any) (int, map[string]any) {
+		raw, _ := json.Marshal(body)
+		return e.do(method, path, string(raw))
+	}
+	code, out := send("POST", "/api/analyses/read", map[string]string{"text": "[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n\n1. e4 $1 (1. d4 { or so }) 1... e5 1-0\n\n[White \"c\"]\n\n1. c4 *"})
+	if code != 200 || len(out["found"].([]any)) != 2 {
+		t.Fatalf("read: %d %v", code, out)
+	}
+	first := out["found"].([]any)[0].(map[string]any)
+	if code, out := send("POST", "/api/analyses/read", map[string]string{"text": "1. e5"}); code != 400 || out["error"] == "" {
+		t.Errorf("a broken text: %d %v", code, out)
+	}
+	if code, out = send("POST", "/api/analyses", first); code != 201 || out["id"] != 1.0 {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	code, x := e.do("GET", "/api/analyses/1", "")
+	if code != 200 || x["name"] != "a vs b" || x["version"] != 1.0 {
+		t.Fatalf("load: %d %v", code, x)
+	}
+	want, _ := json.Marshal(first["doc"])
+	if got, _ := json.Marshal(x["doc"]); string(got) != string(want) {
+		t.Errorf("it came back changed:\n%s\n%s", want, got)
+	}
+	// The second device saves over an old version only when he says so.
+	x["name"] = "Mine"
+	if code, out = send("PUT", "/api/analyses/1", x); code != 200 || out["version"] != 2.0 {
+		t.Errorf("save again: %d %v", code, out)
+	}
+	if code, _ = send("PUT", "/api/analyses/1", x); code != 409 {
+		t.Errorf("an old version: %d", code)
+	}
+	x["version"] = 0
+	if code, out = send("PUT", "/api/analyses/1", x); code != 200 || out["version"] != 3.0 {
+		t.Errorf("overwrite: %d %v", code, out)
+	}
+	_, list := e.do("GET", "/api/analyses", "")
+	if rows := list["analyses"].([]any); len(rows) != 1 || rows[0].(map[string]any)["name"] != "Mine" || rows[0].(map[string]any)["result"] != "1-0" {
+		t.Errorf("the list: %v", list)
+	}
+	for body, want := range map[string]int{`{"name":" ","doc":{}}`: 400, `{"name":"x"}`: 400, `{"name":"x","doc":{"fen":"8/8/8/8/8/8/8/8 w - - 0 1"}}`: 400} {
+		if code, _ := e.do("POST", "/api/analyses", body); code != want {
+			t.Errorf("%s: %d, want %d", body, code, want)
+		}
+	}
+	if code, _ = send("PUT", "/api/analyses/9", x); code != 404 {
+		t.Errorf("no such analysis: %d", code)
+	}
+	if code, _ = e.do("DELETE", "/api/analyses/1", "", "Sec-Fetch-Site", "cross-site"); code != 403 {
+		t.Errorf("a delete of a different site: %d", code)
+	}
+	a, _ := e.do("DELETE", "/api/analyses/1", "")
+	b, _ := e.do("GET", "/api/analyses/1", "")
+	if c, _ := e.do("DELETE", "/api/analyses/1", ""); a != 200 || b != 404 || c != 404 {
+		t.Errorf("delete: %d %d %d", a, b, c)
+	}
+}

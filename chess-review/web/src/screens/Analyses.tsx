@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { api, type AnalysisRow } from '../api'
+import { Board } from '../components/Board'
+import { dropDraft, readDraft, writeDraft } from '../drafts'
+import { dateText } from '../lib'
+import { along, emptyDoc, startFen, type Doc } from '../tree'
+
+interface Named { name: string; doc: Doc }
+
+/** The analysis that waits to be saved, if there is anything in it. */
+function unsaved() {
+  const d = readDraft('new')
+  return d && (d.name || d.doc.next.length || d.doc.note || d.doc.marks?.length || d.doc.fen !== startFen) ? d : null
+}
+
+/** Opens a new analysis. One that is not saved yet does not go away without a word. */
+export function useOpenNew() {
+  const go = useNavigate()
+  const [waiting, setWaiting] = useState<Named | null>(null)
+  const open = (x: Named) => { writeDraft('new', { ...x, version: 0 }); go('/analysis/new') }
+  const ask = waiting && (
+    <div className="ask" role="alert">
+      <p>You have an analysis that is not saved. A new one takes its place.</p>
+      <div className="row">
+        <Link className="primary button" to="/analysis/new">Go on with that one</Link>
+        <button className="quiet" onClick={() => open(waiting)}>Replace it</button>
+      </div>
+    </div>
+  )
+  return { ask, start: (x: Named) => (unsaved() ? setWaiting(x) : open(x)) }
+}
+
+export function Analyses() {
+  const client = useQueryClient()
+  const [text, setText] = useState('')
+  const [several, setSeveral] = useState<Named[] | null>(null)
+  const [find, setFind] = useState('')
+  const { ask, start } = useOpenNew()
+  const draft = unsaved()
+  const q = useQuery({ queryKey: ['analyses'], queryFn: () => api<{ analyses: AnalysisRow[] }>('/api/analyses') })
+  const read = useMutation({
+    mutationFn: () => api<{ found: Named[] }>('/api/analyses/read', { text }),
+    onSuccess: ({ found }) => { if (found.length === 1) start(found[0]); else setSeveral(found) },
+  })
+  const keep = useMutation({
+    mutationFn: async () => {
+      for (const x of [...several!]) {
+        await api('/api/analyses', { ...x, name: x.name || 'Analysis' })
+        // One that is saved leaves the list, so that a second try saves no double.
+        setSeveral((l) => l!.slice(1))
+      }
+    },
+    onSuccess: () => { setSeveral(null); setText('') },
+    onSettled: () => client.invalidateQueries({ queryKey: ['analyses'] }),
+  })
+  const all = q.data?.analyses ?? []
+  const shown = all.filter((a) => a.name.toLowerCase().includes(find.trim().toLowerCase()))
+  return (
+    <div className="page">
+      <header className="top"><h1>Analysis</h1></header>
+      {draft && !ask && (
+        <section className="hero">
+          <div><h2>{draft.name || 'An analysis without a name'}</h2><p>You did not save it yet.</p></div>
+          <Link className="primary button" to="/analysis/new">Go on</Link>
+        </section>
+      )}
+      <form className="paste" onSubmit={(e) => { e.preventDefault(); setSeveral(null); read.mutate() }}>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+          aria-label="PGN or FEN" placeholder="Paste a PGN or a FEN" />
+        {read.error && <p className="warn" role="alert">{read.error.message}</p>}
+        <div className="row">
+          <button className="primary" disabled={!text.trim() || read.isPending}>Analyze it</button>
+          <label className="quiet button">Open a file
+            <input type="file" accept=".pgn,.fen,text/plain,application/x-chess-pgn" hidden
+              onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); e.target.value = '' }} />
+          </label>
+        </div>
+      </form>
+      {several && (
+        <section className="several">
+          <h2>{several.length} games</h2>
+          {keep.error && <p className="warn" role="alert">{keep.error.message} The games that are still here are not saved.</p>}
+          <button className="primary" disabled={keep.isPending} onClick={() => keep.mutate()}>{keep.isPending ? `Saving, ${several.length} left` : `Save all ${several.length}`}</button>
+          <p className="lead">Or open one of them.</p>
+          <ul>{several.slice(0, 100).map((x, i) => (
+            <li key={i}><button className="link" disabled={keep.isPending} onClick={() => start(x)}>{x.name || `Game ${i + 1}`}</button> <small>{halfMoves(x.doc)}</small></li>
+          ))}</ul>
+        </section>
+      )}
+      <div className="row starts">
+        <button className="quiet" onClick={() => start({ name: '', doc: emptyDoc(startFen) })}>Start position</button>
+        <Link className="quiet button" to="/analysis/setup">Set up a position</Link>
+      </div>
+      {ask}
+
+      <section>
+        <h2>Saved</h2>
+        {q.error && <p className="warn">{q.error.message}</p>}
+        {q.data && !all.length && <p className="lead">Nothing yet. Save an analysis, and it stands here.</p>}
+        {all.length > 7 && <div className="filters"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find by name" aria-label="Find by name" /></div>}
+        {all.length > 0 && !shown.length && <p className="lead">No name has “{find.trim()}” in it.</p>}
+        <ul className="saved">{shown.map((a) => <Row key={a.id} a={a} />)}</ul>
+      </section>
+    </div>
+  )
+}
+
+function halfMoves(d: Doc): string {
+  let n = 0
+  for (let list = d.next; list.length; list = list[0].next) n++
+  return n ? `${Math.ceil(n / 2)} moves, ${along(d, [0])[0].san} first` : 'a position'
+}
+
+function Row({ a }: { a: AnalysisRow }) {
+  const client = useQueryClient()
+  const [sure, setSure] = useState(false)
+  const del = useMutation({
+    mutationFn: () => api(`/api/analyses/${a.id}`, undefined, 'DELETE'),
+    onSuccess: () => { dropDraft(String(a.id)); client.invalidateQueries({ queryKey: ['analyses'] }) },
+  })
+  return (
+    <li>
+      <Link to={`/analysis/${a.id}`}>
+        <Board fen={a.fen} orientation={a.flipped ? 'black' : 'white'} small />
+        <span><b>{a.name}</b><small>{dateText(a.updatedAt)}{a.result && a.result !== '*' && `, ${a.result}`}</small>
+          {readDraft(String(a.id)) && <small className="left-out">Changes not saved</small>}</span>
+      </Link>
+      {sure
+        ? <div className="sure"><button className="quiet danger" disabled={del.isPending} onClick={() => del.mutate()}>Delete</button><button className="quiet" onClick={() => setSure(false)}>Keep</button>{del.error && <small className="warn">{del.error.message}</small>}</div>
+        : <button className="icon-button" aria-label={`Delete ${a.name}`} onClick={() => setSure(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5" /></svg>
+          </button>}
+    </li>
+  )
+}
