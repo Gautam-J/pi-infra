@@ -89,10 +89,14 @@ func (c *Coach) Overview(ctx context.Context) (o Overview, err error) {
 	if err != nil {
 		return o, err
 	}
+	rating, err := c.Store.PuzzleRating(ctx)
+	if err != nil {
+		return o, err
+	}
 	o.Focus = []Focus{}
 	for _, w := range weak {
 		t := ThemeOf(w.Theme)
-		level, err := c.level(ctx, w.Theme)
+		level, err := c.level(ctx, w.Theme, rating)
 		if err != nil {
 			return o, err
 		}
@@ -134,13 +138,20 @@ const (
 	batch       = 30
 )
 
-// Levels of the puzzles, by the names of Lichess.
+// Levels of the puzzles, by the names of Lichess. Without an account their
+// ratings are around 900, 1200, 1500, 1800 and 2100.
 var levels = []string{"easiest", "easier", "normal", "harder", "hardest"}
 
-// Level picks the level of the next puzzles from the tries so far: one up
-// after 8 of the last 10 at a level are solved, one down after 3 or fewer.
-func Level(results []store.PuzzleResult) string {
-	at := 0
+// start is the level closest to his rating, and the easiest without one.
+func start(rating int) int {
+	return max(0, min((rating-750)/300, len(levels)-1))
+}
+
+// Level picks the level of the next puzzles. It starts close to his rating,
+// and then goes by his tries: one up when 8 of the last 10 at a level are
+// solved, one down when 7 are not.
+func Level(results []store.PuzzleResult, rating int) string {
+	at := start(rating)
 	var last []bool
 	for _, r := range results {
 		if r.Level != levels[at] {
@@ -159,16 +170,16 @@ func Level(results []store.PuzzleResult) string {
 		switch {
 		case hits >= 8 && at < len(levels)-1:
 			at, last = at+1, nil
-		case len(last) == 10 && hits <= 3 && at > 0:
+		case len(last)-hits >= 7 && at > 0:
 			at, last = at-1, nil
 		}
 	}
 	return levels[at]
 }
 
-func (c *Coach) level(ctx context.Context, theme string) (string, error) {
+func (c *Coach) level(ctx context.Context, theme string, rating int) (string, error) {
 	r, err := c.Store.PuzzleResults(ctx, theme)
-	return Level(r), err
+	return Level(r, rating), err
 }
 
 // Session puts together ten things to solve. An empty theme mixes his three
@@ -205,10 +216,14 @@ func (c *Coach) Session(ctx context.Context, theme string) ([]Item, error) {
 			want = []string{"hangingPiece", "fork", "mateIn1"}
 		}
 	}
+	rating, err := c.Store.PuzzleRating(ctx)
+	if err != nil {
+		return nil, err
+	}
 	need := sessionSize - len(mine)
 	var lists [][]Item
 	for _, t := range want {
-		p, err := c.puzzles(ctx, t, need)
+		p, err := c.puzzles(ctx, t, rating, need)
 		if err != nil {
 			return nil, err
 		}
@@ -237,12 +252,12 @@ func (c *Coach) Session(ctx context.Context, theme string) ([]Item, error) {
 	return out, nil
 }
 
-func (c *Coach) puzzles(ctx context.Context, theme string, n int) ([]Item, error) {
-	level, err := c.level(ctx, theme)
+func (c *Coach) puzzles(ctx context.Context, theme string, rating, n int) ([]Item, error) {
+	level, err := c.level(ctx, theme, rating)
 	if err != nil {
 		return nil, err
 	}
-	have, err := c.Store.FreshPuzzles(ctx, theme, level, n)
+	have, err := c.Store.FreshPuzzles(ctx, theme, level, rating, n)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +276,7 @@ func (c *Coach) puzzles(ctx context.Context, theme string, n int) ([]Item, error
 		if _, err := c.Store.AddPuzzles(ctx, rows); err != nil {
 			return nil, err
 		}
-		if have, err = c.Store.FreshPuzzles(ctx, theme, level, n); err != nil {
+		if have, err = c.Store.FreshPuzzles(ctx, theme, level, rating, n); err != nil {
 			return nil, err
 		}
 	}
@@ -277,7 +292,7 @@ func (c *Coach) puzzles(ctx context.Context, theme string, n int) ([]Item, error
 	return out, nil
 }
 
-// Attempt stores a try.
-func (c *Coach) Attempt(ctx context.Context, puzzle string, game int64, ply int, solved bool, spentMS int64) error {
-	return c.Store.Attempt(ctx, puzzle, game, ply, solved, spentMS, c.today())
+// Attempt stores a try. theme is the one that the puzzle came for.
+func (c *Coach) Attempt(ctx context.Context, puzzle, theme string, game int64, ply int, solved bool, spentMS int64) error {
+	return c.Store.Attempt(ctx, puzzle, theme, game, ply, solved, spentMS, c.today())
 }

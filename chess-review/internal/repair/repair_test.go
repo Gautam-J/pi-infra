@@ -136,7 +136,7 @@ func TestChoices(t *testing.T) {
 	if err := pool.QueryRow(ctx, `select game_id, ply from chess.mistakes where drill order by 1, 2 limit 1`).Scan(&id, &ply); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Attempt(ctx, "", id, ply, true, 4000, time.Now()); err != nil {
+	if err := db.Attempt(ctx, "", "", id, ply, true, 4000, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	want := dump()

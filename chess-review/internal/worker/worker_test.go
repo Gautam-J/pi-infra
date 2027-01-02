@@ -217,7 +217,7 @@ func TestReview(t *testing.T) {
 	if err != nil || due.Due != len(drills) {
 		t.Errorf("%d due, %d drills, %v", due.Due, len(drills), err)
 	}
-	if err := db.Attempt(ctx, "", d.GameID, d.Ply, true, 4000, now); err != nil {
+	if err := db.Attempt(ctx, "", "", d.GameID, d.Ply, true, 4000, now); err != nil {
 		t.Fatal(err)
 	}
 	if left, _ := db.Drills(ctx, "", now, 100); len(left) != len(drills)-1 {

@@ -399,6 +399,7 @@ func (a *api) practice(w http.ResponseWriter, r *http.Request) {
 func (a *api) attempt(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Puzzle  string `json:"puzzle"`
+		Theme   string `json:"theme"`
 		GameID  int64  `json:"gameId"`
 		Ply     int    `json:"ply"`
 		Solved  bool   `json:"solved"`
@@ -411,7 +412,7 @@ func (a *api) attempt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name a puzzle or a position")
 		return
 	}
-	if err := a.Coach.Attempt(r.Context(), b.Puzzle, b.GameID, b.Ply, b.Solved, max(0, b.SpentMS)); err != nil {
+	if err := a.Coach.Attempt(r.Context(), b.Puzzle, b.Theme, b.GameID, b.Ply, b.Solved, max(0, b.SpentMS)); err != nil {
 		fail(w, err)
 		return
 	}

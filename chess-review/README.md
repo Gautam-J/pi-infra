@@ -102,6 +102,22 @@ that are not saved yet stay in the browser (`web/src/drafts.ts`). A save on a
 second device over a newer one asks first. The policy of the page allows
 WebAssembly (`wasm-unsafe-eval`), and nothing else is new in it.
 
+## How the coach picks
+
+A set has ten things: up to four of his own positions, first the ones that are
+due and then the most costly, and Lichess puzzles on his three costliest themes.
+
+- **Recent games first.** A mistake of 15 games ago counts half as much as one
+  of the last game, for his own positions and for the themes. The themes come
+  from his last 60 games.
+- **Level.** Lichess has five, around 900, 1200, 1500, 1800 and 2100. A theme
+  starts at the one closest to the mean of his last five rated Lichess games.
+  Eight solved of the last ten go one up, seven missed one down. Within a level
+  the puzzles closest to his rating come first. Chess.com has a lower scale, so
+  its rating does not count here.
+- **Credit.** A try counts for the theme that the puzzle came for. The tries
+  before version 4.1 count for the theme that it was fetched for.
+
 ## Sounds
 
 `web/src/sound.ts` makes them with Web Audio from noise and tones. There are no

@@ -147,6 +147,7 @@ export interface Focus {
   missed: number
   allowed: number
   cost: number
+  weight: number
   solved: number
   tried: number
   examples: { gameId: number; ply: number; san: string; bestSan: string; label: LabelName; loss: number; opponent: string; playedAt: string }[]

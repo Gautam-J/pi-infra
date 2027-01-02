@@ -32,7 +32,7 @@ export function CoachScreen() {
 
       <section>
         <h2>What costs you most</h2>
-        <p className="lead">From your last {o.trend.length} reviewed games.</p>
+        <p className="lead">From your last {o.trend.length} reviewed games. The newest ones count most.</p>
         <FocusList focus={o.focus} />
       </section>
 
@@ -44,7 +44,7 @@ export function CoachScreen() {
 function FocusList({ focus }: { focus: Focus[] }) {
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(focus[0]?.theme ?? null)
-  const most = focus[0]?.cost ?? 1
+  const most = focus[0]?.weight ?? 1
   if (!focus.length) return <p>No mistakes found yet. Enjoy it.</p>
   return (
     <>
@@ -54,7 +54,7 @@ function FocusList({ focus }: { focus: Focus[] }) {
             <button className="focus-head" aria-expanded={open === f.theme} onClick={() => setOpen(open === f.theme ? null : f.theme)}>
               <b>{f.name}</b>
               <span>{f.count} times in {f.games} {f.games === 1 ? 'game' : 'games'}</span>
-              <span className="meter"><i style={{ width: `${(100 * f.cost) / most}%` }} /></span>
+              <span className="meter"><i style={{ width: `${(100 * f.weight) / most}%` }} /></span>
             </button>
             {open === f.theme && (
               <div className="focus-body">

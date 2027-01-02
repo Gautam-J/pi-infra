@@ -169,8 +169,11 @@ func TestPractice(t *testing.T) {
 	if first["last"] == "" || len(first["moves"].([]any)) == 0 {
 		t.Errorf("got %v", first)
 	}
-	if code, _ := e.do("POST", "/api/practice/attempts", `{"puzzle":"`+id+`","solved":true,"spentMs":1200}`); code != http.StatusCreated {
+	if code, _ := e.do("POST", "/api/practice/attempts", `{"puzzle":"`+id+`","theme":"endgame","solved":true,"spentMs":1200}`); code != http.StatusCreated {
 		t.Fatalf("attempt: %d", code)
+	}
+	if r, err := e.store.PuzzleResults(context.Background(), "endgame"); len(r) != 1 || err != nil {
+		t.Errorf("the try does not count for what the puzzle was shown for: %v, %v", r, err)
 	}
 	_, out = e.do("GET", "/api/practice?theme=fork", "")
 	for _, i := range out["items"].([]any) {

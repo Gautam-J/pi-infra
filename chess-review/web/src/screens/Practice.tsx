@@ -76,7 +76,7 @@ function Solve({ item, last, onDone, onNext }: { item: Item; last: boolean; onDo
     sent.current = true
     onDone(ok)
     api('/api/practice/attempts', {
-      puzzle: item.puzzle, gameId: item.gameId, ply: item.ply, solved: ok, spentMs: Date.now() - start.current,
+      puzzle: item.puzzle, theme: item.theme, gameId: item.gameId, ply: item.ply, solved: ok, spentMs: Date.now() - start.current,
     }).catch(() => { /* the practice goes on without a connection */ })
   }
 
