@@ -208,7 +208,7 @@ func (w *Worker) reviewLoop(ctx context.Context) {
 		switch {
 		case err == nil:
 			slog.Info("game reviewed", "game", job.GameID, "took", time.Since(start).Round(time.Second))
-		case errors.Is(err, errPreempted):
+		case errors.Is(err, errPreempted), errors.Is(err, store.ErrNotFound):
 		default:
 			stop() // the engine may be in the middle of a search
 		}
@@ -226,8 +226,8 @@ func (w *Worker) next(ctx context.Context) (*store.Job, error) {
 // finish stores how a review ended. It works after ctx ended too: the
 // service stops, and the review must go back into the queue.
 func (w *Worker) finish(ctx context.Context, job *store.Job, failure error) {
-	if failure == nil {
-		return
+	if failure == nil || errors.Is(failure, store.ErrNotFound) {
+		return // done, or he deleted the game
 	}
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -252,7 +252,7 @@ func (w *Worker) review(ctx context.Context, e *engine.Engine, job *store.Job) e
 		return err
 	}
 	pause := func(ctx context.Context) error {
-		if urgent, err := w.Store.MoreUrgent(ctx, job.Priority); err != nil {
+		if urgent, err := w.Store.MoreUrgent(ctx, job); err != nil {
 			return err
 		} else if urgent {
 			return errPreempted

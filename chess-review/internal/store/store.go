@@ -28,8 +28,12 @@ type BadGameError struct{ err error }
 func (e *BadGameError) Error() string { return e.err.Error() }
 func (e *BadGameError) Unwrap() error { return e.err }
 
-// Priorities of the review queue.
+// Priorities of the review queue. A game between others waits for all of his,
+// also when he asks for it.
 const (
+	Others      = -10
+	OthersAsked = -5
+
 	Backlog = 0
 	NewGame = 5
 	Asked   = 10
@@ -91,8 +95,12 @@ func (s *Store) colorOf(source, white, black string) *string {
 	return nil
 }
 
-// AddGame stores a game and puts it in the review queue. For a game that is
-// here already it returns its id and added=false.
+// Plays reports whether he is one of the players.
+func (s *Store) Plays(in NewGameInput) bool { return s.colorOf(in.Source, in.White, in.Black) != nil }
+
+// AddGame stores a game and puts it in the review queue, one between others
+// behind all of his. For a game that is here already it returns its id and
+// added=false.
 func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id int64, added bool, err error) {
 	g, parseErr := chess.ParsePGN(in.PGN)
 	if parseErr != nil && !errors.Is(parseErr, chess.ErrNoMoves) {
@@ -127,6 +135,10 @@ func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id 
 	if in.EndedBy == "" {
 		in.EndedBy = "other"
 	}
+	color := s.colorOf(in.Source, in.White, in.Black)
+	if color == nil {
+		priority = Others
+	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
 			insert into chess.games (source, source_id, url, pgn, moves_hash, variant, speed, rated, time_control, played_at,
@@ -137,7 +149,7 @@ func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id 
 			on conflict (source, source_id) do nothing
 			returning id`,
 			in.Source, in.SourceID, in.URL, g.Text, hash, in.Variant, in.Speed, in.Rated, in.TimeControl, in.PlayedAt,
-			in.White, in.Black, in.WhiteRating, in.BlackRating, result, in.EndedBy, s.colorOf(in.Source, in.White, in.Black),
+			in.White, in.Black, in.WhiteRating, in.BlackRating, result, in.EndedBy, color,
 			opening.ECO, opening.Name, len(g.Moves), in.SiteAccuracy[0], in.SiteAccuracy[1]).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return tx.QueryRow(ctx, `select id from chess.games where source = $1 and source_id = $2`, in.Source, in.SourceID).Scan(&id)
@@ -195,7 +207,7 @@ func scanSummary(row pgx.Row, more ...any) (g Summary, err error) {
 	return g, err
 }
 
-// Filter narrows the list of games. An empty field does not narrow it.
+// Filter narrows the list of his games. An empty field does not narrow it.
 type Filter struct {
 	Source  string // lichess, chesscom, pgn
 	Outcome string // win, loss, draw
@@ -204,13 +216,13 @@ type Filter struct {
 	Limit   int
 }
 
-// Games returns games, newest first, and how many fit the filter.
+// Games returns his games, newest first, and how many fit the filter.
 func (s *Store) Games(ctx context.Context, f Filter) (games []Summary, total int, err error) {
 	const where = ` from chess.games g left join chess.reviews r on r.game_id = g.id
-		where ($1 = '' or g.source = $1)
+		where g.my_color is not null and ($1 = '' or g.source = $1)
 		and ($2 = '' or $2 = case
 			when g.result = '1/2-1/2' then 'draw'
-			when g.my_color is null or g.result = '*' then 'none'
+			when g.result = '*' then 'none'
 			when (g.result = '1-0') = (g.my_color = 'white') then 'win' else 'loss' end)
 		and ($3 = '' or strpos(lower(g.white || ' ' || g.black || ' ' || coalesce(g.opening, '')), lower($3)) > 0)`
 	if err := s.pool.QueryRow(ctx, `select count(*)`+where, f.Source, f.Outcome, f.Query).Scan(&total); err != nil {
@@ -223,6 +235,55 @@ func (s *Store) Games(ctx context.Context, f Filter) (games []Summary, total int
 	}
 	games, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Summary, error) { return scanSummary(r) })
 	return games, total, err
+}
+
+// Other is a game between others, with the headers of its PGN.
+type Other struct {
+	Summary
+	Tags map[string]string `json:"tags"`
+}
+
+// Others returns all games in which he is no player, the newest in the app first.
+func (s *Store) Others(ctx context.Context) ([]Other, error) {
+	rows, err := s.pool.Query(ctx, `select `+summaryColumns+`, g.pgn from chess.games g left join chess.reviews r on r.game_id = g.id
+		where g.my_color is null order by g.id desc`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o Other, err error) {
+		var pgn string
+		if o.Summary, err = scanSummary(r, &pgn); err != nil {
+			return o, err
+		}
+		o.Tags = map[string]string{}
+		tags := chess.Tags(pgn)
+		for _, k := range []string{"Event", "Site", "Date", "Round", "White", "Black", "Result"} {
+			if tags[k] != "" {
+				o.Tags[k] = tags[k]
+			}
+		}
+		return o, nil
+	})
+}
+
+// ErrHis is the error for a delete of one of his own games.
+var ErrHis = errors.New("this is one of his games")
+
+// DeleteOther removes a game between others with its review. His own games
+// stay: the insights, the coach and what he practised hang on them.
+func (s *Store) DeleteOther(ctx context.Context, id int64) error {
+	tag, err := s.pool.Exec(ctx, `delete from chess.games where id = $1 and my_color is null`, id)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `select exists (select 1 from chess.games where id = $1)`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrHis
+	}
+	return ErrNotFound
 }
 
 // EvalJSON is an evaluation from White's side.
@@ -353,13 +414,13 @@ func SpentMS(g *chess.Game, timeControl *string) []*int64 {
 	return out
 }
 
-// Queue puts a game in the review queue again.
-func (s *Store) Queue(ctx context.Context, id int64, priority int) error {
+// Ask puts a game in the review queue again, before the others of its kind.
+func (s *Store) Ask(ctx context.Context, id int64) error {
 	tag, err := s.pool.Exec(ctx, `
-		insert into chess.reviews (game_id, priority) select id, $2 from chess.games where id = $1 and ply_count > 0
+		insert into chess.reviews (game_id, priority) select id, case when my_color is null then $3::int else $2::int end from chess.games where id = $1 and ply_count > 0
 		on conflict (game_id) do update set status = 'queued', priority = greatest(chess.reviews.priority, excluded.priority),
 			progress = 0, error = null, attempts = 0, requested_at = now()
-		where chess.reviews.status <> 'running'`, id, priority)
+		where chess.reviews.status <> 'running'`, id, Asked, OthersAsked)
 	if err != nil {
 		return err
 	}
@@ -404,10 +465,15 @@ func (s *Store) Next(ctx context.Context) (*Job, error) {
 	return &j, err
 }
 
-// MoreUrgent reports whether a review with a higher priority waits.
-func (s *Store) MoreUrgent(ctx context.Context, priority int) (bool, error) {
-	var yes bool
-	err := s.pool.QueryRow(ctx, `select exists (select 1 from chess.reviews where status = 'queued' and priority > $1)`, priority).Scan(&yes)
+// MoreUrgent reports whether a review with a higher priority waits. It gives
+// ErrNotFound when he deleted the game of the running one.
+func (s *Store) MoreUrgent(ctx context.Context, j *Job) (yes bool, err error) {
+	var here bool
+	err = s.pool.QueryRow(ctx, `select exists (select 1 from chess.reviews where status = 'queued' and priority > $1),
+		exists (select 1 from chess.games where id = $2)`, j.Priority, j.GameID).Scan(&yes, &here)
+	if err == nil && !here {
+		return false, ErrNotFound
+	}
 	return yes, err
 }
 
@@ -437,7 +503,7 @@ func (s *Store) RequeueAll(ctx context.Context) error {
 // Failed stores an error; the review is tried again until maxAttempts.
 func (s *Store) Failed(ctx context.Context, id int64, message string) error {
 	_, err := s.pool.Exec(ctx, `update chess.reviews set error = $2, progress = 0,
-		status = case when attempts >= $3 then 'failed' else 'queued' end, priority = 0
+		status = case when attempts >= $3 then 'failed' else 'queued' end, priority = least(priority, 0)
 		where game_id = $1 and status = 'running'`, id, message, maxAttempts)
 	return err
 }
@@ -454,7 +520,8 @@ type Mistake struct {
 }
 
 // SaveReview stores a finished review in place of an older one. What he
-// practised already stays for a mistake that is still one.
+// practised already stays for a mistake that is still one. It gives ErrNotFound
+// when the game is gone.
 func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeControl *string, res review.Result, engine string, b review.Budget, mistakes []Mistake) error {
 	phases, err := json.Marshal(res.Phases)
 	if err != nil {
@@ -476,6 +543,12 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 		return &t
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// He may have deleted it while the review ran. From here on it stays.
+		if err := tx.QueryRow(ctx, `select id from chess.games where id = $1 for key share`, id).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `delete from chess.moves where game_id = $1`, id); err != nil {
 			return err
 		}
@@ -533,7 +606,7 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 			return err
 		}
 		_, err = tx.Exec(ctx, `update chess.reviews set status = 'done', progress = 100, error = null, engine = $2, nodes = $3, deep_nodes = $4,
-			white_accuracy = $5, black_accuracy = $6, phases = $7, counts = $8, turning_ply = $9, finished_at = now(), priority = 0
+			white_accuracy = $5, black_accuracy = $6, phases = $7, counts = $8, turning_ply = $9, finished_at = now(), priority = least(priority, 0)
 			where game_id = $1`, id, engine, b.Nodes, b.DeepNodes, res.Accuracy[0], res.Accuracy[1], phases, counts, turning)
 		return err
 	})
@@ -672,7 +745,7 @@ func (s *Store) SyncDone(ctx context.Context, source, cursor string, imported in
 	return err
 }
 
-// Status is the state of the whole service.
+// Status is the state of the service. It counts his games only.
 type Status struct {
 	Total   int    `json:"total"`
 	Done    int    `json:"done"`
@@ -685,10 +758,10 @@ type Status struct {
 
 // Status counts the reviews and reads the state of each configured source.
 func (s *Store) Status(ctx context.Context) (st Status, err error) {
-	err = s.pool.QueryRow(ctx, `select (select count(*) from chess.games), count(*) filter (where status = 'done'),
+	err = s.pool.QueryRow(ctx, `select (select count(*) from chess.games where my_color is not null), count(*) filter (where status = 'done'),
 		count(*) filter (where status = 'queued'), count(*) filter (where status = 'failed'),
 		max(game_id) filter (where status = 'running'), coalesce(max(progress) filter (where status = 'running'), 0)
-		from chess.reviews`).Scan(&st.Total, &st.Done, &st.Queued, &st.Failed, &st.Running, &st.Percent)
+		from chess.reviews r join chess.games g on g.id = r.game_id where g.my_color is not null`).Scan(&st.Total, &st.Done, &st.Queued, &st.Failed, &st.Running, &st.Percent)
 	if err != nil {
 		return st, err
 	}

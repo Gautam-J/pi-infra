@@ -85,7 +85,9 @@ func NewRouter(d Deps) http.Handler {
 	r.Post("/api/sync", a.sync)
 	r.Get("/api/games", a.games)
 	r.Post("/api/games", a.addGames)
+	r.Get("/api/games/others", a.others)
 	r.Get("/api/games/{id}", a.game)
+	r.Delete("/api/games/{id}", a.deleteGame)
 	r.Post("/api/games/{id}/review", a.review)
 	r.Get("/api/insights", a.insights)
 	r.Get("/api/coach", a.overview)
@@ -283,7 +285,7 @@ func (a *api) review(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.Store.Queue(r.Context(), id, store.Asked); err != nil {
+	if err := a.Store.Ask(r.Context(), id); err != nil {
 		fail(w, err)
 		return
 	}
@@ -291,12 +293,46 @@ func (a *api) review(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, struct{}{})
 }
 
-// addGames takes a text with one or more games in PGN.
+// others lists the games in which he is no player.
+func (a *api) others(w http.ResponseWriter, r *http.Request) {
+	games, err := a.Store.Others(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if games == nil {
+		games = []store.Other{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"games": games})
+}
+
+// deleteGame removes a game between others, and never one of his own.
+func (a *api) deleteGame(w http.ResponseWriter, r *http.Request) {
+	id, ok := gameID(w, r)
+	if !ok {
+		return
+	}
+	switch err := a.Store.DeleteOther(r.Context(), id); {
+	case errors.Is(err, store.ErrHis):
+		writeError(w, http.StatusConflict, "this is one of your own games, and they stay")
+	case err != nil:
+		fail(w, err)
+	default:
+		writeJSON(w, http.StatusOK, struct{}{})
+	}
+}
+
+// addGames takes a text with one or more games in PGN. It says how many of
+// them have him as a player.
 func (a *api) addGames(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		PGN string `json:"pgn"`
 	}
 	if !decode(w, r, &body) {
+		return
+	}
+	if _, err := chess.ParseFEN(strings.TrimSpace(body.PGN)); err == nil {
+		writeError(w, http.StatusBadRequest, "that is a position, and a review needs the moves of a game: paste its PGN")
 		return
 	}
 	texts := chess.SplitPGN(body.PGN)
@@ -323,8 +359,11 @@ func (a *api) addGames(w http.ResponseWriter, r *http.Request) {
 		games[i] = pasted(g, t)
 	}
 	ids := []int64{}
-	added := 0
+	added, mine := 0, 0
 	for _, in := range games {
+		if a.Store.Plays(in) {
+			mine++
+		}
 		id, isNew, err := a.Store.AddGame(r.Context(), in, store.Asked)
 		if err != nil {
 			fail(w, err)
@@ -336,7 +375,7 @@ func (a *api) addGames(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.Worker.Wake()
-	writeJSON(w, http.StatusCreated, map[string]any{"ids": ids, "added": added})
+	writeJSON(w, http.StatusCreated, map[string]any{"ids": ids, "added": added, "mine": mine})
 }
 
 func pasted(g *chess.Game, text string) store.NewGameInput {

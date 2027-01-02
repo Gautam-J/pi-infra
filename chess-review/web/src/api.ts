@@ -260,5 +260,8 @@ export interface Repertoire {
 export interface DrillStep { uci: string; san: string; mine: boolean; ask: boolean; position?: string; note?: string; marks?: Mark[]; also?: string[] }
 export interface Drill { side: Color; name: string; opening?: string; url: string; moves: DrillStep[] }
 
+/** A game between others, with the seven headers of its PGN. */
+export interface Other extends Summary { tags: Record<string, string> }
+
 export interface AnalysisRow { id: number; name: string; fen: string; flipped: boolean; tags: Record<string, string> | null; updatedAt: string }
 export interface Analysis { id: number; name: string; doc: Doc; version: number; updatedAt: string }

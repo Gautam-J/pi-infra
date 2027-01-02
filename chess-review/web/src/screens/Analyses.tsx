@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, type AnalysisRow } from '../api'
 import { Board } from '../components/Board'
+import { Marked } from '../components/Marked'
+import { Others } from '../components/Others'
+import { Remove } from '../components/Remove'
 import { dropDraft, readDraft, writeDraft } from '../drafts'
 import { dateText } from '../lib'
-import { match, pieces, wordsOf } from '../search'
+import { match, wordsOf } from '../search'
 import { shownTag, type Header } from '../tags'
 import { along, emptyDoc, startFen, type Doc } from '../tree'
 
@@ -57,6 +60,23 @@ export function Analyses() {
     onSuccess: () => { setSeveral(null); setText('') },
     onSettled: () => client.invalidateQueries({ queryKey: ['analyses'] }),
   })
+  const go = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const reviewed = params.get('list') === 'reviewed'
+  const pick = (on: boolean) => setParams(on ? { list: 'reviewed' } : {}, { replace: true })
+  const review = useMutation({
+    mutationFn: () => api<{ ids: number[]; mine: number }>('/api/games', { pgn: text }),
+    onSuccess: async (r) => {
+      client.invalidateQueries()
+      if (r.ids.length === 1) {
+        if (!r.mine) await setParams({ list: 'reviewed' }, { replace: true }) // for the way back
+        go(`/games/${r.ids[0]}`)
+      } else {
+        setText('')
+        if (r.mine < r.ids.length) pick(true)
+      }
+    },
+  })
   const all = q.data?.analyses ?? []
   const words = wordsOf(find)
   const shown = all.flatMap((a) => { const because = match(a.name, a.tags ?? undefined, words); return because ? [{ a, because }] : [] })
@@ -69,17 +89,19 @@ export function Analyses() {
           <Link className="primary button" to="/analysis/new">Go on</Link>
         </section>
       )}
-      <form className="paste" onSubmit={(e) => { e.preventDefault(); setSeveral(null); read.mutate() }}>
+      <form className="paste" onSubmit={(e) => { e.preventDefault(); setSeveral(null); review.reset(); read.mutate() }}>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off"
           aria-label="PGN or FEN" placeholder="Paste a PGN or a FEN" />
-        {read.error && <p className="warn" role="alert">{read.error.message}</p>}
+        {(read.error ?? review.error) && <p className="warn" role="alert">{(read.error ?? review.error)!.message}</p>}
         <div className="row">
           <button className="primary" disabled={!text.trim() || read.isPending}>Analyze it</button>
+          <button type="button" className="quiet" disabled={!text.trim() || review.isPending} onClick={() => { setSeveral(null); read.reset(); review.mutate() }}>Review the game</button>
           <label className="quiet button">Open a file
             <input type="file" accept=".pgn,.fen,text/plain,application/x-chess-pgn" hidden
               onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); e.target.value = '' }} />
           </label>
         </div>
+        {review.data && review.data.ids.length > 1 && <p className="lead" role="status">{queued(review.data)}</p>}
       </form>
       {several && (
         <section className="several">
@@ -99,15 +121,28 @@ export function Analyses() {
       {ask}
 
       <section>
-        <h2>Saved</h2>
+        <div className="switch" role="tablist">
+          <button role="tab" aria-selected={!reviewed} onClick={() => pick(false)}>Saved</button>
+          <button role="tab" aria-selected={reviewed} onClick={() => pick(true)}>Reviewed games</button>
+        </div>
+        {reviewed ? <Others /> : <>
         {q.error && <p className="warn">{q.error.message}</p>}
         {q.data && !all.length && <p className="lead">Nothing yet. Save an analysis, and it stands here.</p>}
         {all.length > 0 && <div className="filters"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Title, player, event, year" aria-label="Search by title or details" /></div>}
         {all.length > 0 && !shown.length && <p className="lead">No title or details have “{find.trim()}”.</p>}
         <ul className="saved">{shown.map(({ a, because }) => <Row key={a.id} a={a} words={words} because={because} />)}</ul>
+        </>}
       </section>
     </div>
   )
+}
+
+/** Where the games of a text with several went. */
+export function queued({ ids, mine }: { ids: number[]; mine: number }): string {
+  const n = ids.length, others = n - mine
+  if (!mine) return `${n} games are in the list below. Each one gets its review.`
+  if (!others) return `${n} games are in your Games tab, since you played in them.`
+  return `${others} ${others === 1 ? 'game is' : 'games are'} in the Analysis tab, under Reviewed games. ${mine} ${mine === 1 ? 'is' : 'are'} in your Games tab, since you played ${mine === 1 ? 'it' : 'them'}.`
 }
 
 function halfMoves(d: Doc): string {
@@ -116,19 +151,10 @@ function halfMoves(d: Doc): string {
   return n ? `${Math.ceil(n / 2)} moves, ${along(d, [0])[0].san} first` : 'a position'
 }
 
-function Marked({ text, words }: { text: string; words: string[] }) {
-  return pieces(text, words).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s))
-}
-
 /** A saved analysis, with the headers because of which a search found it. */
 function Row({ a, words, because }: { a: AnalysisRow; words: string[]; because: Header[] }) {
   const tags = a.tags ?? undefined, result = shownTag(tags, 'Result')
   const client = useQueryClient()
-  const [sure, setSure] = useState(false)
-  const del = useMutation({
-    mutationFn: () => api(`/api/analyses/${a.id}`, undefined, 'DELETE'),
-    onSuccess: () => { dropDraft(String(a.id)); client.invalidateQueries({ queryKey: ['analyses'] }) },
-  })
   return (
     <li>
       <Link to={`/analysis/${a.id}`}>
@@ -137,11 +163,7 @@ function Row({ a, words, because }: { a: AnalysisRow; words: string[]; because: 
           {because.map((k) => <small key={k} className="because">{k}: <Marked text={shownTag(tags, k)} words={words} /></small>)}
           {readDraft(String(a.id)) && <small className="left-out">Changes not saved</small>}</span>
       </Link>
-      {sure
-        ? <div className="sure"><button className="quiet danger" disabled={del.isPending} onClick={() => del.mutate()}>Delete</button><button className="quiet" onClick={() => setSure(false)}>Keep</button>{del.error && <small className="warn">{del.error.message}</small>}</div>
-        : <button className="icon-button" aria-label={`Delete ${a.name}`} onClick={() => setSure(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5" /></svg>
-          </button>}
+      <Remove path={`/api/analyses/${a.id}`} name={a.name} onDone={() => { dropDraft(String(a.id)); client.invalidateQueries({ queryKey: ['analyses'] }) }} />
     </li>
   )
 }

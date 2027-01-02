@@ -65,14 +65,35 @@ func SplitPGN(text string) []string {
 	return games
 }
 
+func readTag(line string) (key, value string, ok bool) {
+	m := tagLine.FindStringSubmatch(line)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(m[2]), true
+}
+
+// Tags reads only the tags of a game.
+func Tags(text string) map[string]string {
+	tags := map[string]string{}
+	for line := range strings.Lines(text) {
+		if k, v, ok := readTag(line); ok {
+			tags[k] = v
+		} else if line = strings.TrimSpace(line); line != "" && line[0] != '%' {
+			break // the moves
+		}
+	}
+	return tags
+}
+
 // ParsePGN reads one game. It keeps the main line and the clock marks, and
 // leaves out comments, variations and NAGs.
 func ParsePGN(text string) (*Game, error) {
 	g := &Game{Tags: map[string]string{}, Start: Start(), Result: "*", Text: strings.TrimSpace(text)}
 	var body strings.Builder
 	for _, line := range strings.Split(text, "\n") {
-		if m := tagLine.FindStringSubmatch(line); m != nil && strings.TrimSpace(body.String()) == "" {
-			g.Tags[m[1]] = strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(m[2])
+		if k, v, ok := readTag(line); ok && strings.TrimSpace(body.String()) == "" {
+			g.Tags[k] = v
 			continue
 		}
 		if strings.HasPrefix(line, "%") {

@@ -13,6 +13,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Gautam-J/chess-review/internal/access"
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/lichess"
@@ -33,6 +35,24 @@ type env struct {
 	access *testaccess.Access
 	worker *fakeWorker
 	store  *store.Store
+	pool   *pgxpool.Pool
+}
+
+func (e *env) exec(sql string, args ...any) {
+	e.t.Helper()
+	if _, err := e.pool.Exec(context.Background(), sql, args...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// addMine stores a game of his, as the import does.
+func (e *env) addMine(moves string) int64 {
+	e.t.Helper()
+	id, _, err := e.store.AddGame(context.Background(), store.NewGameInput{Source: "lichess", SourceID: moves, PGN: moves, White: "gautamj02", Black: "x", PlayedAt: time.Now()}, store.NewGame)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return id
 }
 
 func setup(t *testing.T) *env {
@@ -44,7 +64,8 @@ func setup(t *testing.T) *env {
 	}
 	li := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(puzzles) }))
 	t.Cleanup(li.Close)
-	e := &env{t: t, access: testaccess.New(t), worker: &fakeWorker{}, store: store.New(testdb.New(t), map[string]string{"lichess": "gautamj02"})}
+	pool := testdb.New(t)
+	e := &env{t: t, pool: pool, access: testaccess.New(t), worker: &fakeWorker{}, store: store.New(pool, map[string]string{"lichess": "gautamj02"})}
 	s := httptest.NewServer(NewRouter(Deps{
 		Check:  access.NewCheck(e.access.Issuer, e.access.Audience),
 		Static: fstest.MapFS{"index.html": {Data: []byte("the app")}, "assets/a.js": {Data: []byte("js")}},
@@ -104,7 +125,7 @@ func TestPasteAndReview(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"pgn": pgn})
 		return e.do("POST", "/api/games", string(body))
 	}
-	for _, bad := range []string{"", "hello there", "1. e4 e5 2. Ke3", "[White \"a\"]\n\n1. e4 *\n\n[White \"b\"]\n\n1. e5 *"} {
+	for _, bad := range []string{"", "hello there", "4k3/8/8/8/8/8/4R3/4K3 b - - 0 1", "1. e4 e5 2. Ke3", "[White \"a\"]\n\n1. e4 *\n\n[White \"b\"]\n\n1. e5 *"} {
 		if code, out := send(bad); code != http.StatusBadRequest || out["error"] == "" {
 			t.Errorf("%q: %d %v", bad, code, out)
 		}

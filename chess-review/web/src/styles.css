@@ -340,6 +340,17 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .saved mark { color: var(--yellow); background: none; }
 .saved .because { overflow-wrap: anywhere; color: var(--fg); }
 .saved .icon-button { color: var(--fg2); }
+/* A game between others: both names with their accuracy. */
+.others a { align-items: flex-start; gap: 10px; }
+.others .result { flex: none; width: 40px; font-size: 14px; font-weight: 650; line-height: 23px; color: var(--fg2); }
+.others .about-game { flex: 1; min-width: 0; }
+.others .one { display: flex; align-items: center; gap: 7px; }
+.others .one b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 23px; }
+.others .one em { margin-left: auto; font: 600 16px var(--serif); font-variant-numeric: tabular-nums; }
+.others .state { color: var(--orange); }
+.paste .row { gap: 8px; }
+.paste .row .primary, .paste .row .quiet { padding: 0 10px; }
+.paste .row + .lead, .switch + .lead { margin-top: 12px; }
 .sure { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .sure .quiet { min-height: 40px; }
 .danger { background: var(--red); color: var(--bg); }

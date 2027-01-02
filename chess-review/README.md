@@ -28,6 +28,9 @@ and coaches him on what goes wrong again and again.
   keeps what he saves. The seven headers of the PGN (players, event, site, date,
   round, result) stand above the moves, and he can change them. A search finds a
   saved one by its title or any of those headers.
+- **Games of others.** In the Analysis tab he pastes the game of anyone, and it
+  gets the same review as his own. These games have a list of their own, with a
+  search and a delete. They wait behind his in the queue, and count nowhere else.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind

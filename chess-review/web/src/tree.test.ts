@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { parseInfo, Reports } from './engine'
 import { castles, problem } from './position'
-import { dateTag, daysIn, nameFrom, shownTag, tagOf, withTags } from './tags'
+import { dateTag, daysIn, nameFrom, shownTag, tagOf, tagsOf, withTags } from './tags'
 import { along, at, emptyDoc, numberOf, playAt, readLine, remove, startFen, toEnd, toMain, valid, winOf, type Doc, type Path } from './tree'
 
 /** Plays moves from a path, as he does on the board. */
@@ -81,4 +81,9 @@ it('reads and changes the headers of a PGN', () => {
   expect(tags.White).toBe('Colle')
   expect(withTags({ Event: 'x' }, { Event: '' })).toBeUndefined()
   expect([nameFrom(tags), nameFrom({ White: 'a', Black: 'b' }), nameFrom({ Date: '2026.01.01' })]).toEqual(['Colle vs Black, 1929', 'a vs b', ''])
+})
+
+it('reads the headers of a PGN', () => {
+  expect(tagsOf('\n[Event "Paris \\"Opera\\""]\n[Date "1858.??.??"]\r\n\n1. e4 {[White "x"]} e5')).toEqual({ Event: 'Paris "Opera"', Date: '1858.??.??' })
+  expect(tagsOf('1. e4')).toEqual({})
 })

@@ -5,6 +5,17 @@ export type Tags = Record<string, string>
 export const roster = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result'] as const
 export type Header = typeof roster[number]
 
+/** The headers at the top of a PGN. */
+export function tagsOf(pgn: string): Tags {
+  const out: Tags = {}
+  for (const line of pgn.split('\n')) {
+    const m = line.match(/^\s*\[\s*(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]\s*$/)
+    if (m) out[m[1]] = m[2].replace(/\\(["\\])/g, '$1')
+    else if (line.trim()) break
+  }
+  return out
+}
+
 /** What a header says; a PGN writes ? for what nobody knows. */
 export function tagOf(tags: Tags | undefined, key: string): string {
   const v = (tags?.[key] ?? '').trim()

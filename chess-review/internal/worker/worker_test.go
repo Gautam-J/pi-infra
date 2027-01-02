@@ -228,7 +228,7 @@ func TestReview(t *testing.T) {
 		t.Errorf("the solved one is not first the next day: %+v", back[0])
 	}
 	// A new review keeps the progress of the practice.
-	if err := db.Queue(ctx, d.GameID, store.Asked); err != nil {
+	if err := db.Ask(ctx, d.GameID); err != nil {
 		t.Fatal(err)
 	}
 	w.Wake()
@@ -279,7 +279,7 @@ func TestPreemptAndStop(t *testing.T) {
 	if asked == first {
 		t.Fatal("the oldest game went first")
 	}
-	if err := db.Queue(ctx, asked, store.Asked); err != nil {
+	if err := db.Ask(ctx, asked); err != nil {
 		t.Fatal(err)
 	}
 	running(func(id int64) bool { return id == asked })

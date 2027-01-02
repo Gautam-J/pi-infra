@@ -13,6 +13,7 @@ import { Badge, labelOrder, labels } from '../labels'
 import { useWide } from '../wide'
 import { bad, clock, dateText, evalText, keyMoves, numbered, moveNumber, resultText, sourceName, speedText, spent } from '../lib'
 import { play, playMove } from '../sound'
+import { shownTag, tagsOf } from '../tags'
 
 interface Side { kind: 'line'; reply?: boolean; study?: boolean; ply: number; fens: string[]; sans: string[]; ucis: string[]; at: number }
 interface Retry { kind: 'retry'; ply: number; state: 'try' | 'wrong' | 'right'; round: number; played?: string }
@@ -58,6 +59,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const wide = useWide()
   const timed = g.plies.some((p) => p.spentMs !== null)
   const mine = g.myColor
+  const tags = useMemo(() => tagsOf(g.pgn), [g.pgn])
   const orientation: Color = (mine === 'black') !== flip ? 'black' : 'white'
   const reviewed = g.plies.some((p) => p.label)
   const blackFirst = g.plies[0]?.color === 'black'
@@ -183,7 +185,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <Badge label={side.state === 'right' ? 'best' : side.state === 'wrong' ? 'miss' : 'great'} size={30} />
           <div>
             <b>{{ try: `Find a better move for ${cur?.color}`, wrong: 'Not that one', right: 'That is it' }[side.state]}</b>
-            <p>{{ try: `You played ${cur?.san} here.`, wrong: 'Have another go.', right: `In the game, ${cur?.san}: ${cur?.comment}` }[side.state]}</p>
+            <p>{{ try: `${mine ? 'You' : cur && g[cur.color]} played ${cur?.san} here.`, wrong: 'Have another go.', right: `In the game, ${cur?.san}: ${cur?.comment}` }[side.state]}</p>
             <div className="row">
               {side.state !== 'right' && <button className="quiet" onClick={() => showLine()}>Show me</button>}
               <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
@@ -217,10 +219,10 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   return (
     <div className="review game-review">
       <div className="bar">
-        <Back />
+        <Back to={mine ? '/' : '/analysis?list=reviewed'} />
         <div className="bar-title">
           <b>{resultText(g)}</b>
-          <small>{[dateText(g.playedAt), speedText(g)].filter(Boolean).join(', ')}</small>
+          <small>{(mine ? [dateText(g.playedAt), speedText(g)] : [shownTag(tags, 'Event'), shownTag(tags, 'Date')]).filter(Boolean).join(', ')}</small>
         </div>
         <SoundSwitch />
         {g.url && <a className="quiet button" href={g.url} target="_blank" rel="noreferrer">{sourceName[g.source]}</a>}
