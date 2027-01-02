@@ -156,6 +156,12 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .line button { min-height: 34px; padding: 0 8px; border-radius: 7px; background: var(--bg3); font-size: 15px; }
 .line button[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
 .line + .quiet { margin-top: 10px; }
+/* The moves that were better, as running text. */
+.better { display: flex; flex-wrap: wrap; margin-left: -4px; }
+.better button { min-height: 30px; padding: 0 4px; border-radius: 6px; font-size: 15px; font-weight: 550; white-space: nowrap; }
+.better i { margin-right: 2px; font-style: normal; font-weight: 400; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.better button[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
+.better button[aria-pressed='true'] i { color: inherit; }
 .waiting { margin: 14px 0; padding: 16px; background: var(--bg1); border-radius: 14px; display: grid; gap: 10px; justify-items: start; }
 .waiting .meter { width: 100%; }
 .switch { display: grid; grid-template-columns: 1fr 1fr; margin-top: 16px; border-bottom: 1px solid var(--bg3); }
@@ -467,6 +473,8 @@ p.said { padding: 2px 8px 6px 44px; }
   /* Only the title stands beside the badge: the text has the whole width. */
   .game-review .bubble > div > :not(b, .turning) { margin-left: -34px; }
   .game-review .bubble p { margin-top: 2px; }
+  .game-review .bubble > div > .better { margin: 1px 0 0 -38px; }
+  .better button { min-height: 28px; }
   .game-review .bubble .turning { float: right; line-height: 24px; }
   .game-review .bubble .facts { gap: 2px 12px; }
   .game-review .bubble .facts b { font: 600 14px var(--sans); color: var(--fg); }
@@ -513,8 +521,10 @@ p.said { padding: 2px 8px 6px 44px; }
   .game-review .moves button { min-height: 34px; }
   .game-review .bubble { font-size: 15px; line-height: 1.4; }
   .game-review .bubble .facts b { font: 600 14px var(--sans); color: var(--fg); }
-  .game-review .bubble .row { gap: 8px; }
-  .game-review .bubble .quiet { min-height: 36px; font-size: 14px; padding: 0 12px; }
+  .game-review .bubble .row { gap: 6px; margin-top: 8px; }
+  .game-review .bubble .quiet { min-height: 36px; font-size: 14px; padding: 0 10px; }
+  .game-review .bubble > div > .better { margin: 1px 0 0 -4px; }
+  .better button { min-height: 26px; }
   .game-review .card { flex: none; height: 276px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--bg3); }
 
   /* The analysis too: the moves take what is left between the engine and the notes. */
@@ -531,10 +541,15 @@ p.said { padding: 2px 8px 6px 44px; }
   .setup .panel { overflow-y: auto; }
   .setup .stage { max-width: 100%; }
 }
+/* In a narrow window the text of the card has the whole width too. */
+@media (min-width: 900px) and (max-width: 1299.98px) {
+  .game-review .bubble > div > :not(b, .turning) { margin-left: -42px; }
+  .game-review .bubble > div > .better { margin-left: -46px; }
+}
 @media (min-width: 560px) { .gap-body { grid-template-columns: 240px 1fr; } .gap-body > .fine { grid-column: 1 / -1; } }
 @media (hover: hover) {
   .moments button:hover, .slips a:hover { background: var(--bg1); }
-  .quiet:hover, .controls button:not(.next):hover:enabled, .moves button:hover, .tree button:not([aria-current='true']):hover, .engine-lines button:hover, .marks-row button:not([aria-pressed='true']):hover:enabled { background: var(--bg5); }
+  .quiet:hover, .controls button:not(.next):hover:enabled, .moves button:hover, .tree button:not([aria-current='true']):hover, .engine-lines button:hover, .better button:not([aria-pressed='true']):hover, .marks-row button:not([aria-pressed='true']):hover:enabled { background: var(--bg5); }
   .game:hover b, .link:hover { color: #fbf1c7; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }

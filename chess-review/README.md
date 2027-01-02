@@ -10,7 +10,8 @@ and coaches him on what goes wrong again and again.
   The app gives accuracy, a label for each move, the move that decided the
   game, accuracy by phase, and a sentence of explanation. Below that it tells
   the story of the game, with the biggest swings, the time of each move and
-  more figures of both sides.
+  more figures of both sides. For an inaccuracy, a mistake, a miss or a blunder
+  the card has the better moves, and a tap shows each one on the board.
 - **Insights.** What all games say together: findings in plain words, results
   by color, opponent and hour, won positions that slipped away, mistakes by
   phase, piece and thinking time, and openings.

@@ -105,7 +105,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
 
   // On a phone the card stands below the board: bring the board back.
   const lookUp = () => window.scrollTo({ top: 0, behavior: 'smooth' })
-  const showLine = () => { if (!cur) return; lookUp(); walk({ kind: 'line', ply, at: 1, ...playLine(fenAt(ply - 1), cur.line) }, 1) }
+  const showLine = (at = 1) => { if (!cur) return; lookUp(); walk({ kind: 'line', ply, at, ...playLine(fenAt(ply - 1), cur.line) }, at) }
   const showReply = () => { if (!cur) return; lookUp(); walk({ kind: 'line', reply: true, ply, at: 1, ...playLine(cur.fen, cur.reply) }, 1) }
   const left = g.lines && g.lines.ply > 0 ? g.lines : null
   const showStudy = () => {
@@ -146,6 +146,10 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   const top: Color = orientation === 'white' ? 'black' : 'white'
   const nextMark = marks.find((m) => m > ply)
 
+  // The card of a wrong move has the better moves in it, so it stays while he
+  // walks through them. Any other line has a card of its own.
+  const better = side?.kind === 'line' && !side.reply && !side.study && cur?.label && bad.includes(cur.label) ? side.at : null
+
   const graphs = reviewed && (
     <div className="graphs">
       {timed && (
@@ -162,7 +166,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
   )
   const card = (side || ply > 0 || !reviewed) && (
     <div className="card" key="card">
-      {side?.kind === 'line' && (
+      {side?.kind === 'line' && better === null && (
         <div className="bubble">
           <Badge label={side.study ? 'book' : side.reply ? cur!.label! : 'best'} size={30} />
           <div>
@@ -181,17 +185,19 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
             <b>{{ try: `Find a better move for ${cur?.color}`, wrong: 'Not that one', right: 'That is it' }[side.state]}</b>
             <p>{{ try: `You played ${cur?.san} here.`, wrong: 'Have another go.', right: `In the game, ${cur?.san}: ${cur?.comment}` }[side.state]}</p>
             <div className="row">
-              {side.state !== 'right' && <button className="quiet" onClick={showLine}>Show me</button>}
+              {side.state !== 'right' && <button className="quiet" onClick={() => showLine()}>Show me</button>}
               <button className="quiet" onClick={() => setSide(null)}>Back to the game</button>
             </div>
           </div>
         </div>
       )}
-      {!side && left?.ply === ply && ply > 0 && (
+      {(!side || better !== null) && left?.ply === ply && ply > 0 && (
         <div className="left-here"><Badge label="book" size={20} /><span>{leftText(g, left)}</span>
           {left.study.length > 0 && <button className="link" onClick={showStudy}>Show my line</button>}</div>
       )}
-      {!side && cur?.label && <MoveCard g={g} cur={cur} blackFirst={blackFirst} onLine={showLine} onReply={showReply} onRetry={retry} />}
+      {(!side || better !== null) && cur?.label && (
+        <MoveCard g={g} cur={cur} blackFirst={blackFirst} at={better} onLine={showLine} onBack={() => setSide(null)} onReply={showReply} onRetry={retry} />
+      )}
 
       {!reviewed && <Waiting g={g} onReview={onReview} asked={asked} />}
     </div>
@@ -284,7 +290,14 @@ function Waiting({ g, onReview, asked }: { g: Detail; onReview: () => void; aske
   )
 }
 
-function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail; cur: Ply; blackFirst: boolean; onLine: () => void; onReply: () => void; onRetry: () => void }) {
+interface CardProps {
+  g: Detail; cur: Ply; blackFirst: boolean
+  /** The move of the better line on the board; null while the board shows the game. */
+  at: number | null
+  onLine: (at: number) => void; onBack: () => void; onReply: () => void; onRetry: () => void
+}
+
+function MoveCard({ g, cur, blackFirst, at, onLine, onBack, onReply, onRetry }: CardProps) {
   const l = labels[cur.label!]
   const num = moveNumber(cur.ply - 1, blackFirst)
   const wrong = bad.includes(cur.label!)
@@ -295,12 +308,22 @@ function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail;
         {cur.ply === g.turningPly && <span className="turning">Turning point</span>}
         <b>{num.n}{num.white ? '.' : '...'} {cur.san} {l.article}</b>
         <p>{cur.comment}</p>
+        {wrong && cur.line.length > 0 && (
+          <p className="better" role="group" aria-label="The better moves">{cur.line.map((san, i) => {
+            const m = moveNumber(cur.ply - 1 + i, blackFirst)
+            return (
+              <button key={i} aria-pressed={i + 1 === at} onClick={() => onLine(i + 1)}>
+                {(m.white || i === 0) && <i>{m.n}{m.white ? '.' : '...'}</i>}{san}
+              </button>
+            )
+          })}</p>
+        )}
         <p className="facts">
           {evalText(cur.eval, cur.win)}
           {cur.loss >= 1 && <span>gave away {cur.loss.toFixed(0)}% of the win</span>}
           {cur.spentMs !== null && <span>took {spent(cur.spentMs)}</span>}
         </p>
-        {cur.choices.length > 1 && (
+        {!(wrong && cur.line.length > 0) && cur.choices.length > 1 && (
           <p className="facts">
             <span>Engine's top moves:</span>
             {cur.choices.map((c) => <span key={c.uci}><b>{c.san}</b> {evalText(c, null)}</span>)}
@@ -308,7 +331,9 @@ function MoveCard({ g, cur, blackFirst, onLine, onReply, onRetry }: { g: Detail;
         )}
         {cur.line.length > 0 && cur.bestUci !== cur.uci && cur.label !== 'best' && (
           <div className="row">
-            <button className="quiet" onClick={onLine}>Show the best line</button>
+            {at === null
+              ? <button className="quiet" onClick={() => onLine(1)}>Show the best line</button>
+              : <button className="quiet" onClick={onBack}>Back to the game</button>}
             {wrong && cur.reply.length > 0 && <button className="quiet" onClick={onReply}>What it allows</button>}
             {wrong && <button className="quiet" onClick={onRetry}>Try again</button>}
           </div>
