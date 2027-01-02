@@ -66,7 +66,7 @@ func TestImport(t *testing.T) {
 	w.Init()
 	accounts := []Account{{"lichess", me, li}, {"chesscom", me, cc}}
 	for _, a := range accounts {
-		if err := w.importFrom(ctx, a); err != nil {
+		if _, err := w.importFrom(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,7 +100,7 @@ func TestImport(t *testing.T) {
 	// A second import adds nothing and asks for the newest month of the list and the last two.
 	months.Store(0)
 	for _, a := range accounts {
-		if err := w.importFrom(ctx, a); err != nil {
+		if _, err := w.importFrom(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -128,7 +128,7 @@ func TestImportErrorIsKept(t *testing.T) {
 	db := store.New(testdb.New(t), map[string]string{"lichess": me})
 	w := &Worker{Store: db}
 	w.Init()
-	if err := w.importFrom(context.Background(), Account{"lichess", me, &lichess.Client{BaseURL: s.URL, HTTP: s.Client()}}); err == nil {
+	if _, err := w.importFrom(context.Background(), Account{"lichess", me, &lichess.Client{BaseURL: s.URL, HTTP: s.Client()}}); err == nil {
 		t.Fatal("no error")
 	}
 	st, _ := db.SyncState(context.Background(), "lichess")

@@ -7,15 +7,25 @@ import { dateText, outcome, sourceName, speedText } from '../lib'
 
 export const useStatus = () => useQuery({
   queryKey: ['status'], queryFn: () => api<Status>('/api/status'),
-  refetchInterval: (q) => (q.state.data?.running || q.state.data?.queued ? 4000 : 30000),
+  refetchInterval: (q) => (q.state.data?.looking.checking ? 1500 : q.state.data?.running || q.state.data?.queued ? 4000 : q.state.data?.looking.until ? 10000 : 30000),
 })
+
+const timeText = (at: string) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(at))
 
 function SyncCard({ status }: { status: Status }) {
   const client = useQueryClient()
   const sync = useMutation({
     mutationFn: () => api('/api/sync', {}),
-    onSuccess: () => setTimeout(() => client.invalidateQueries(), 4000),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['status'] }),
   })
+  // A game that came in shows up by itself.
+  const games = status.sync.map((s) => s.games).join(), before = useRef(games)
+  useEffect(() => {
+    if (before.current === games) return
+    before.current = games
+    client.invalidateQueries({ queryKey: ['games'] })
+  }, [client, games])
+  const { checking, until, gaveUp } = status.looking, looking = sync.isPending || checking
   const left = status.queued + (status.running ? 1 : 0)
   const failed = status.sync.filter((s) => s.lastError)
   return (
@@ -26,7 +36,13 @@ function SyncCard({ status }: { status: Status }) {
           {left > 0 && `. ${left} to go, newest first.`}</p>
         {failed.map((s) => <p key={s.source} className="warn">{sourceName[s.source]} did not answer. The app tries again by itself.</p>)}
       </div>
-      <button className="quiet" onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending ? 'Looking' : 'Check for new'}</button>
+      <button className="quiet" onClick={() => sync.mutate()} disabled={looking}>{looking ? 'Looking' : 'Check for new'}</button>
+      <div className="late" role="status">
+        {sync.error ? <p className="warn">{sync.error.message}</p>
+          : looking ? null
+          : until ? <p>No new game yet. Chess.com can give a finished game late, by minutes or even hours. The app keeps looking until {timeText(until)}, and the game shows up here by itself.</p>
+          : gaveUp && <p>Still no new game from Chess.com. The app goes on asking every half hour. To see the review now, <Link to="/add">paste the PGN</Link>. It stays one game when Chess.com gives it too.</p>}
+      </div>
       <div className="meter" aria-hidden="true"><i style={{ width: `${status.total ? (100 * status.done) / status.total : 0}%` }} /></div>
     </section>
   )

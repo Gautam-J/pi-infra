@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -34,29 +35,34 @@ func New() *Client {
 }
 
 func (c *Client) get(ctx context.Context, path string, into any) error {
+	_, err := c.ask(ctx, path, into)
+	return err
+}
+
+func (c *Client) ask(ctx context.Context, path string, into any) (http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", lichess.UserAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("chess.com: %w", err)
+		return nil, fmt.Errorf("chess.com: %w", err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusTooManyRequests:
-		return fmt.Errorf("chess.com: %w", lichess.ErrBusy)
+		return nil, fmt.Errorf("chess.com: %w", lichess.ErrBusy)
 	case http.StatusNotFound:
-		return fmt.Errorf("chess.com: %w", errNotFound)
+		return nil, fmt.Errorf("chess.com: %w", errNotFound)
 	default:
-		return fmt.Errorf("chess.com: status %d", resp.StatusCode)
+		return nil, fmt.Errorf("chess.com: status %d", resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(into); err != nil {
-		return fmt.Errorf("chess.com: %w", err)
+		return nil, fmt.Errorf("chess.com: %w", err)
 	}
-	return nil
+	return resp.Header, nil
 }
 
 type side struct {
@@ -127,7 +133,7 @@ func playedAt(g game) time.Time {
 // These two do not move the cursor: when the list is complete again, no month
 // between is left out.
 func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.NewGameInput) error) (next string, err error) {
-	base := "/pub/player/" + url.PathEscape(strings.ToLower(user)) + "/games/"
+	base := gamesOf(user)
 	var list struct{ Archives []string }
 	if err := c.get(ctx, base+"archives", &list); err != nil {
 		return "", err
@@ -149,11 +155,7 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 			next = max(next, month)
 		}
 	}
-	now := time.Now
-	if c.Now != nil {
-		now = c.Now
-	}
-	first := now().UTC()
+	first := c.now()
 	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, time.UTC)
 	unlisted := map[string]bool{}
 	for _, t := range []time.Time{first.AddDate(0, -1, 0), first} {
@@ -164,28 +166,72 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 	}
 	slices.Sort(months)
 	for _, month := range months {
-		var archive struct{ Games []game }
-		if err := c.get(ctx, base+month, &archive); errors.Is(err, errNotFound) && unlisted[month] {
+		if err := c.month(ctx, base, month, add); errors.Is(err, errNotFound) && unlisted[month] {
 			continue // no games in it
 		} else if err != nil {
 			return "", err
 		}
-		for _, g := range archive.Games {
-			if g.Rules != "chess" || g.PGN == "" || g.UUID == "" {
-				continue
-			}
-			in := store.NewGameInput{
-				Source: "chesscom", SourceID: g.UUID, URL: g.URL, PGN: g.PGN, Speed: g.TimeClass, Rated: &g.Rated,
-				TimeControl: g.TimeControl, PlayedAt: playedAt(g), White: g.White.Username, Black: g.Black.Username,
-				WhiteRating: g.White.Rating, BlackRating: g.Black.Rating, EndedBy: endedBy(g),
-			}
-			if a := g.Accuracies; a != nil {
-				in.SiteAccuracy = [2]*float64{a.White, a.Black}
-			}
-			if err := add(in); err != nil {
-				return "", err
-			}
-		}
 	}
 	return next, nil
+}
+
+// Newest calls add with each game of this month, and on its first day of the
+// month before too. It is one small request, for a game that is late.
+func (c *Client) Newest(ctx context.Context, user string, add func(store.NewGameInput) error) error {
+	now := c.now()
+	months := []string{now.Format("2006/01")}
+	if now.Day() == 1 {
+		months = append(months, now.AddDate(0, 0, -1).Format("2006/01"))
+	}
+	for _, month := range months {
+		if err := c.month(ctx, gamesOf(user), month, add); err != nil && !errors.Is(err, errNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) now() time.Time {
+	if c.Now != nil {
+		return c.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func gamesOf(user string) string {
+	return "/pub/player/" + url.PathEscape(strings.ToLower(user)) + "/games/"
+}
+
+// month calls add with each game of a month.
+func (c *Client) month(ctx context.Context, base, month string, add func(store.NewGameInput) error) error {
+	var archive struct{ Games []game }
+	h, err := c.ask(ctx, base+month, &archive)
+	if err != nil {
+		return err
+	}
+	last := int64(0)
+	for _, g := range archive.Games {
+		last = max(last, g.EndTime)
+	}
+	// The site can hand out an old copy. These say how old it was, for when a
+	// game is late.
+	slog.Info("chess.com answered", "month", month, "games", len(archive.Games), "last_game_ended", time.Unix(last, 0).UTC().Format(time.DateTime),
+		"copy_made", h.Get("Last-Modified"), "copy_age_s", h.Get("Age"), "cache", h.Get("Cf-Cache-Status"))
+	for _, g := range archive.Games {
+		if g.Rules != "chess" || g.PGN == "" || g.UUID == "" {
+			continue
+		}
+		in := store.NewGameInput{
+			Source: "chesscom", SourceID: g.UUID, URL: g.URL, PGN: g.PGN, Speed: g.TimeClass, Rated: &g.Rated,
+			TimeControl: g.TimeControl, PlayedAt: playedAt(g), White: g.White.Username, Black: g.Black.Username,
+			WhiteRating: g.White.Rating, BlackRating: g.Black.Rating, EndedBy: endedBy(g),
+		}
+		if a := g.Accuracies; a != nil {
+			in.SiteAccuracy = [2]*float64{a.White, a.Black}
+		}
+		if err := add(in); err != nil {
+			return err
+		}
+	}
+	return nil
 }

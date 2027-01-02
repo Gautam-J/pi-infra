@@ -12,11 +12,13 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Gautam-J/chess-review/internal/chess"
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/engine"
+	"github.com/Gautam-J/chess-review/internal/lichess"
 	"github.com/Gautam-J/chess-review/internal/review"
 	"github.com/Gautam-J/chess-review/internal/store"
 )
@@ -25,6 +27,24 @@ import (
 type Source interface {
 	Games(ctx context.Context, user, cursor string, add func(store.NewGameInput) error) (next string, err error)
 }
+
+// late is a site that can be behind with a new game, and has a small request
+// for it.
+type late interface {
+	Newest(ctx context.Context, user string, add func(store.NewGameInput) error) error
+}
+
+// gaps are the waits between the looks for a late game: an hour together. The
+// documents of Chess.com say that an answer is made new within 12 hours, and
+// mostly it takes minutes.
+var gaps = func() (g []time.Duration) {
+	for _, x := range []struct{ n, minutes int }{{5, 1}, {5, 2}, {9, 5}} {
+		for range x.n {
+			g = append(g, time.Duration(x.minutes)*time.Minute)
+		}
+	}
+	return g
+}()
 
 // Studies are his Lichess studies, which come with the games.
 type Studies interface {
@@ -59,14 +79,29 @@ type Worker struct {
 	Every    time.Duration
 	// EngineRetry is the wait after the engine did not start; 0 is a minute.
 	EngineRetry time.Duration
+	// Gaps are the waits between the looks for a late game; nil is an hour of them.
+	Gaps []time.Duration
 
 	sync chan struct{}
 	wake chan struct{}
+
+	mu sync.Mutex
+	// asked is when he asked, zero when the answer is here.
+	asked time.Time
+	// pressed is the last time that he asked.
+	pressed time.Time
+	left    []time.Duration // the gaps to come
+	again   time.Time       // the next look for a late game, zero without one
+	until   time.Time
+	gaveUp  time.Time
 }
 
 // Init must be called before Run.
 func (w *Worker) Init() {
 	w.sync, w.wake = make(chan struct{}, 1), make(chan struct{}, 1)
+	if w.Gaps == nil {
+		w.Gaps = gaps
+	}
 }
 
 func nudge(c chan struct{}) {
@@ -74,6 +109,75 @@ func nudge(c chan struct{}) {
 	case c <- struct{}{}:
 	default:
 	}
+}
+
+// Look asks for an import now, because he waits for a game. If it is late, the
+// worker goes on looking for it. Asking twice within seconds is asking once.
+func (w *Worker) Look() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if time.Since(w.pressed) < 15*time.Second {
+		return
+	}
+	w.pressed, w.asked = time.Now(), time.Now()
+	nudge(w.sync)
+}
+
+// Looking says where the search for a new game stands.
+func (w *Worker) Looking() (l store.Looking) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	l.Checking = !w.asked.IsZero()
+	if !w.again.IsZero() {
+		until := w.until
+		l.Until = &until
+	}
+	l.GaveUp = !w.gaveUp.IsZero() && time.Since(w.gaveUp) < 12*time.Hour
+	return l
+}
+
+// looked notes the end of a look: with a new game the search is over, and
+// without one it starts if he asked, or goes on.
+func (w *Worker) looked(added int, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	asked := !w.asked.IsZero()
+	w.asked = time.Time{}
+	switch {
+	case added > 0:
+		w.left, w.again, w.gaveUp = nil, time.Time{}, time.Time{}
+		return
+	case asked && w.late() != nil:
+		w.left, w.gaveUp, w.until = w.Gaps, time.Time{}, time.Now()
+		for _, g := range w.left {
+			w.until = w.until.Add(g)
+		}
+	case w.again.IsZero():
+		return
+	}
+	if len(w.left) == 0 {
+		w.again, w.gaveUp = time.Time{}, time.Now()
+		return
+	}
+	gap := w.left[0]
+	w.left = w.left[1:]
+	if errors.Is(err, lichess.ErrBusy) {
+		// It asked for time: this look waits for as long as the next few.
+		for len(w.left) > 0 && gap < 10*time.Minute {
+			gap, w.left = gap+w.left[0], w.left[1:]
+		}
+	}
+	w.again = time.Now().Add(gap)
+}
+
+// late is his account on a site that can be behind.
+func (w *Worker) late() *Account {
+	for i, a := range w.Accounts {
+		if _, ok := a.Client.(late); ok {
+			return &w.Accounts[i]
+		}
+	}
+	return nil
 }
 
 // SyncNow asks for an import now.
@@ -94,37 +198,86 @@ func (w *Worker) Run(ctx context.Context) {
 }
 
 func (w *Worker) syncLoop(ctx context.Context) {
+	// Games that are here twice from before.
+	if n, err := w.Store.JoinDoubles(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("pasted games that a site gave too", "err", err)
+	} else if n > 0 {
+		slog.Info("joined pasted games with the same ones of a site", "games", n)
+	}
 	for {
+		added := 0
+		var failed error
 		for _, a := range w.Accounts {
-			if err := w.importFrom(ctx, a); err != nil && ctx.Err() == nil {
+			n, err := w.importFrom(ctx, a)
+			if err != nil && ctx.Err() == nil {
 				slog.Warn("import failed", "source", a.Source, "err", err)
 			}
+			added, failed = added+n, errors.Join(failed, err)
 		}
+		w.looked(added, failed)
 		if w.Studies != nil {
 			if err := w.Studies.Sync(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("import failed", "source", "studies", "err", err)
 			}
 		}
-		select {
-		case <-ctx.Done():
+		if !w.between(ctx) {
 			return
-		case <-w.sync:
-		case <-time.After(w.Every):
 		}
 	}
 }
 
-func (w *Worker) importFrom(ctx context.Context, a Account) error {
+// between waits for the next import, and looks for a late game meanwhile. It
+// returns false when ctx ended.
+func (w *Worker) between(ctx context.Context) bool {
+	whole := time.Now().Add(w.Every)
+	for {
+		w.mu.Lock()
+		next := w.again
+		w.mu.Unlock()
+		soon := !next.IsZero() && next.Before(whole)
+		if !soon {
+			next = whole
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-w.sync:
+			return true
+		case <-time.After(time.Until(next)):
+		}
+		if !soon {
+			return true
+		}
+		a := w.late()
+		n, err := w.take(ctx, *a, store.NewGame, func(add func(store.NewGameInput) error) (string, error) {
+			return "", a.Client.(late).Newest(ctx, a.User, add)
+		})
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("no answer about a late game", "source", a.Source, "err", err)
+		}
+		w.looked(n, err)
+	}
+}
+
+// importFrom gets the games of an account since the last time, and returns how
+// many are new.
+func (w *Worker) importFrom(ctx context.Context, a Account) (int, error) {
 	state, err := w.Store.SyncState(ctx, a.Source)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	priority := store.NewGame
 	if state.Cursor == "" {
 		priority = store.Backlog
 	}
+	return w.take(ctx, a, priority, func(add func(store.NewGameInput) error) (string, error) {
+		return a.Client.Games(ctx, a.User, state.Cursor, add)
+	})
+}
+
+func (w *Worker) take(ctx context.Context, a Account, priority int, games func(add func(store.NewGameInput) error) (string, error)) (int, error) {
 	n := 0
-	next, err := a.Client.Games(ctx, a.User, state.Cursor, func(in store.NewGameInput) error {
+	next, err := games(func(in store.NewGameInput) error {
 		_, added, err := w.Store.AddGame(ctx, in, priority)
 		if err != nil {
 			var broken *store.BadGameError
@@ -141,13 +294,13 @@ func (w *Worker) importFrom(ctx context.Context, a Account) error {
 		return nil
 	})
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return n, ctx.Err()
 	}
 	if n > 0 {
 		slog.Info("games imported", "source", a.Source, "new", n)
 		w.Wake()
 	}
-	return errors.Join(err, w.Store.SyncDone(ctx, a.Source, next, n, err))
+	return n, errors.Join(err, w.Store.SyncDone(ctx, a.Source, next, n, err))
 }
 
 // idle is how long the engine stays in memory without work.

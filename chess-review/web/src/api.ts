@@ -135,6 +135,8 @@ export interface Status {
   running: number | null
   percent: number
   sync: { source: 'lichess' | 'chesscom'; lastOkAt: string | null; lastRunAt: string | null; lastError: string | null; games: number }[]
+  /** The search for a new game: until is set while it goes on for a late one. */
+  looking: { checking: boolean; until: string | null; gaveUp: boolean }
 }
 
 export interface Focus {

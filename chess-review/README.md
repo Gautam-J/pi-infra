@@ -104,6 +104,21 @@ last game. Chess.com has a list of months that can be days behind: on Jan 2,
 2027 it had no January yet, though the month itself had his game. So the app
 also asks for this month and the one before, and only the list moves the cursor.
 
+Chess.com hands out stored copies. Its documentation says that they are renewed
+at most every 12 hours; on Jan 2, 2027 the copy of the month was minutes old, in
+one place older than in another. Nothing that the app sends makes it newer. So
+when "Check for new" brings nothing, the worker asks for this month again by
+itself, each minute first, then every two and every five, for an hour
+(`internal/worker/worker.go`). One request at a time, and when the site asks for
+time it gets 10 minutes or more. The log says how old each copy was:
+`journalctl -u chess-review | grep "chess.com answered"`.
+
+A game that he pastes before its site gives it stays one game
+(`internal/store/join.go`). The import finds the pasted one by its players and
+moves, and by its time where both have one, and gives it the details of the site.
+Its id, review, practice and notes stay. Pairs from before that are joined when
+the service starts.
+
 ## How the analysis board works
 
 The engine is a small Stockfish 19 in WebAssembly that runs in his browser

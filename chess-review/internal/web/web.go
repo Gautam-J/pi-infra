@@ -28,6 +28,9 @@ import (
 // Worker is the background work as the API needs it.
 type Worker interface {
 	SyncNow()
+	// Look is SyncNow for a game that he waits for, which can be late.
+	Look()
+	Looking() store.Looking
 	Wake()
 }
 
@@ -179,11 +182,12 @@ func (a *api) status(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	st.Looking = a.Worker.Looking()
 	writeJSON(w, http.StatusOK, st)
 }
 
 func (a *api) sync(w http.ResponseWriter, r *http.Request) {
-	a.Worker.SyncNow()
+	a.Worker.Look()
 	writeJSON(w, http.StatusAccepted, struct{}{})
 }
 

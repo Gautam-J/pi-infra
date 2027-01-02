@@ -100,7 +100,8 @@ func (s *Store) Plays(in NewGameInput) bool { return s.colorOf(in.Source, in.Whi
 
 // AddGame stores a game and puts it in the review queue, one between others
 // behind all of his. For a game that is here already it returns its id and
-// added=false.
+// added=false. A game of a site that he pasted before counts as added: it takes
+// the place of the pasted one and keeps its review.
 func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id int64, added bool, err error) {
 	g, parseErr := chess.ParsePGN(in.PGN)
 	if parseErr != nil && !errors.Is(parseErr, chess.ErrNoMoves) {
@@ -114,12 +115,8 @@ func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id 
 	hash := hex.EncodeToString(h.Sum(nil))
 	if in.Source == "pgn" {
 		in.SourceID = hash
-		err := s.pool.QueryRow(ctx, `select id from chess.games where moves_hash = $1 order by played_at desc limit 1`, hash).Scan(&id)
-		if err == nil {
-			return id, false, nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return 0, false, err
+		if id, err := s.hasPasted(ctx, in.PGN, hash); id != 0 || err != nil {
+			return id, false, err
 		}
 	}
 	opening, _ := openings.OfGame(g)
@@ -140,6 +137,20 @@ func (s *Store) AddGame(ctx context.Context, in NewGameInput, priority int) (id 
 		priority = Others
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if in.Source != "pgn" {
+			err := tx.QueryRow(ctx, `select id from chess.games where source = $1 and source_id = $2`, in.Source, in.SourceID).Scan(&id)
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			twin, old, err := pastedTwin(ctx, tx, in, hash)
+			if err != nil {
+				return err
+			}
+			if twin != 0 {
+				id, added = twin, true
+				return s.becomeSites(ctx, tx, twin, old, in)
+			}
+		}
 		err := tx.QueryRow(ctx, `
 			insert into chess.games (source, source_id, url, pgn, moves_hash, variant, speed, rated, time_control, played_at,
 				white, black, white_rating, black_rating, result, ended_by, my_color, eco, opening, ply_count,
@@ -531,7 +542,6 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 	if err != nil {
 		return err
 	}
-	spent := SpentMS(g, timeControl)
 	var turning *int
 	if res.Turning > 0 {
 		turning = &res.Turning
@@ -544,11 +554,17 @@ func (s *Store) SaveReview(ctx context.Context, id int64, g *chess.Game, timeCon
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// He may have deleted it while the review ran. From here on it stays.
-		if err := tx.QueryRow(ctx, `select id from chess.games where id = $1 for key share`, id).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
+		// Or its site gave it meanwhile, and now it has the clock times.
+		var text string
+		if err := tx.QueryRow(ctx, `select pgn, time_control from chess.games where id = $1 for share`, id).Scan(&text, &timeControl); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
+		if now, err := chess.ParsePGN(text); err == nil && len(now.Moves) == len(g.Moves) {
+			g = now
+		}
+		spent := SpentMS(g, timeControl)
 		if _, err := tx.Exec(ctx, `delete from chess.moves where game_id = $1`, id); err != nil {
 			return err
 		}
@@ -745,15 +761,27 @@ func (s *Store) SyncDone(ctx context.Context, source, cursor string, imported in
 	return err
 }
 
+// Looking is what the import does at this moment. Chess.com can be late with a
+// new game, so after he asked, it looks again for a while.
+type Looking struct {
+	// Checking: he asked, and the answer is not here yet.
+	Checking bool `json:"checking"`
+	// Until is the end of the search for a late game.
+	Until *time.Time `json:"until"`
+	// GaveUp: it looked until the end, and no game came.
+	GaveUp bool `json:"gaveUp"`
+}
+
 // Status is the state of the service. It counts his games only.
 type Status struct {
-	Total   int    `json:"total"`
-	Done    int    `json:"done"`
-	Queued  int    `json:"queued"`
-	Failed  int    `json:"failed"`
-	Running *int64 `json:"running"`
-	Percent int    `json:"percent"`
-	Sync    []Sync `json:"sync"`
+	Total   int     `json:"total"`
+	Done    int     `json:"done"`
+	Queued  int     `json:"queued"`
+	Failed  int     `json:"failed"`
+	Running *int64  `json:"running"`
+	Percent int     `json:"percent"`
+	Sync    []Sync  `json:"sync"`
+	Looking Looking `json:"looking"` // the worker knows it
 }
 
 // Status counts the reviews and reads the state of each configured source.

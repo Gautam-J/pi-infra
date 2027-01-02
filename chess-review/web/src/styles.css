@@ -57,7 +57,9 @@ svg.badge { flex: none; vertical-align: -4px; }
 .sync { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 14px; background: var(--bg1); border-radius: 14px; }
 .sync p { font-size: 14px; color: var(--fg2); }
 .sync p.warn { color: var(--orange); }
-.sync .meter { grid-column: 1 / -1; }
+.sync .meter, .sync .late { grid-column: 1 / -1; }
+.sync .late:empty { display: none; }
+.sync .late a { text-decoration: underline; text-underline-offset: 3px; }
 .filters { margin: 18px 0 8px; }
 input[type='search'], textarea { width: 100%; background: var(--dim); border: 1px solid var(--bg3); border-radius: 10px; padding: 10px 14px; }
 input[type='search'] { min-height: 44px; -webkit-appearance: none; appearance: none; }

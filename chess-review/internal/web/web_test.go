@@ -24,10 +24,15 @@ import (
 	"github.com/Gautam-J/chess-review/internal/testdb"
 )
 
-type fakeWorker struct{ synced, woken int }
+type fakeWorker struct {
+	synced, woken int
+	looking       store.Looking
+}
 
-func (f *fakeWorker) SyncNow() { f.synced++ }
-func (f *fakeWorker) Wake()    { f.woken++ }
+func (f *fakeWorker) SyncNow()               { f.synced++ }
+func (f *fakeWorker) Look()                  { f.synced++ }
+func (f *fakeWorker) Looking() store.Looking { return f.looking }
+func (f *fakeWorker) Wake()                  { f.woken++ }
 
 type env struct {
 	t      *testing.T
