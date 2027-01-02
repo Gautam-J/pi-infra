@@ -331,6 +331,8 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .saved b { display: block; font: 600 17px/1.3 var(--serif); overflow-wrap: anywhere; }
 .saved small { display: block; }
 .saved .left-out { color: var(--orange); }
+.saved mark { color: var(--yellow); background: none; }
+.saved .because { overflow-wrap: anywhere; color: var(--fg); }
 .saved .icon-button { color: var(--fg2); }
 .sure { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .sure .quiet { min-height: 40px; }

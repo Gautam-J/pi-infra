@@ -14,17 +14,20 @@ var ErrChanged = errors.New("store: a newer version is there")
 
 // AnalysisRow is a saved analysis in the list.
 type AnalysisRow struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	FEN       string    `json:"fen"`
-	Flipped   bool      `json:"flipped"`
-	Result    *string   `json:"result"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	FEN     string `json:"fen"`
+	Flipped bool   `json:"flipped"`
+	// Tags has the headers that he can change, and no others.
+	Tags      map[string]string `json:"tags"`
+	UpdatedAt time.Time         `json:"updatedAt"`
 }
 
 // Analyses returns all saved analyses, the newest first.
 func (s *Store) Analyses(ctx context.Context) ([]AnalysisRow, error) {
-	rows, err := s.pool.Query(ctx, `select id, name, fen, coalesce((doc->>'flipped')::boolean, false), doc->'tags'->>'Result', updated_at
+	rows, err := s.pool.Query(ctx, `select id, name, fen, coalesce((doc->>'flipped')::boolean, false), 
+			(select jsonb_object_agg(key, value) from jsonb_each(doc->'tags')
+				where key in ('Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result')), updated_at
 		from chess.analyses order by updated_at desc, id desc`)
 	if err != nil {
 		return nil, err

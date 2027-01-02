@@ -5,6 +5,8 @@ import { api, type AnalysisRow } from '../api'
 import { Board } from '../components/Board'
 import { dropDraft, readDraft, writeDraft } from '../drafts'
 import { dateText } from '../lib'
+import { match, pieces, wordsOf } from '../search'
+import { shownTag, type Header } from '../tags'
 import { along, emptyDoc, startFen, type Doc } from '../tree'
 
 interface Named { name: string; doc: Doc }
@@ -56,7 +58,8 @@ export function Analyses() {
     onSettled: () => client.invalidateQueries({ queryKey: ['analyses'] }),
   })
   const all = q.data?.analyses ?? []
-  const shown = all.filter((a) => a.name.toLowerCase().includes(find.trim().toLowerCase()))
+  const words = wordsOf(find)
+  const shown = all.flatMap((a) => { const because = match(a.name, a.tags ?? undefined, words); return because ? [{ a, because }] : [] })
   return (
     <div className="page">
       <header className="top"><h1>Analysis</h1></header>
@@ -99,9 +102,9 @@ export function Analyses() {
         <h2>Saved</h2>
         {q.error && <p className="warn">{q.error.message}</p>}
         {q.data && !all.length && <p className="lead">Nothing yet. Save an analysis, and it stands here.</p>}
-        {all.length > 7 && <div className="filters"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find by name" aria-label="Find by name" /></div>}
-        {all.length > 0 && !shown.length && <p className="lead">No name has “{find.trim()}” in it.</p>}
-        <ul className="saved">{shown.map((a) => <Row key={a.id} a={a} />)}</ul>
+        {all.length > 0 && <div className="filters"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Title, player, event, year" aria-label="Search by title or details" /></div>}
+        {all.length > 0 && !shown.length && <p className="lead">No title or details have “{find.trim()}”.</p>}
+        <ul className="saved">{shown.map(({ a, because }) => <Row key={a.id} a={a} words={words} because={because} />)}</ul>
       </section>
     </div>
   )
@@ -113,7 +116,13 @@ function halfMoves(d: Doc): string {
   return n ? `${Math.ceil(n / 2)} moves, ${along(d, [0])[0].san} first` : 'a position'
 }
 
-function Row({ a }: { a: AnalysisRow }) {
+function Marked({ text, words }: { text: string; words: string[] }) {
+  return pieces(text, words).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s))
+}
+
+/** A saved analysis, with the headers because of which a search found it. */
+function Row({ a, words, because }: { a: AnalysisRow; words: string[]; because: Header[] }) {
+  const tags = a.tags ?? undefined, result = shownTag(tags, 'Result')
   const client = useQueryClient()
   const [sure, setSure] = useState(false)
   const del = useMutation({
@@ -124,7 +133,8 @@ function Row({ a }: { a: AnalysisRow }) {
     <li>
       <Link to={`/analysis/${a.id}`}>
         <Board fen={a.fen} orientation={a.flipped ? 'black' : 'white'} small />
-        <span><b>{a.name}</b><small>{dateText(a.updatedAt)}{a.result && a.result !== '*' && `, ${a.result}`}</small>
+        <span><b><Marked text={a.name} words={words} /></b><small>{dateText(a.updatedAt)}{result && `, ${result}`}</small>
+          {because.map((k) => <small key={k} className="because">{k}: <Marked text={shownTag(tags, k)} words={words} /></small>)}
           {readDraft(String(a.id)) && <small className="left-out">Changes not saved</small>}</span>
       </Link>
       {sure

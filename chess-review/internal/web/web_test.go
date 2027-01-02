@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -280,7 +281,7 @@ func TestAnalyses(t *testing.T) {
 		raw, _ := json.Marshal(body)
 		return e.do(method, path, string(raw))
 	}
-	code, out := send("POST", "/api/analyses/read", map[string]string{"text": "[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n\n1. e4 $1 (1. d4 { or so }) 1... e5 1-0\n\n[White \"c\"]\n\n1. c4 *"})
+	code, out := send("POST", "/api/analyses/read", map[string]string{"text": "[White \"a\"]\n[Opening \"x\"]\n[Black \"b\"]\n[Result \"1-0\"]\n\n1. e4 $1 (1. d4 { or so }) 1... e5 1-0\n\n[White \"c\"]\n\n1. c4 *"})
 	if code != 200 || len(out["found"].([]any)) != 2 {
 		t.Fatalf("read: %d %v", code, out)
 	}
@@ -312,7 +313,7 @@ func TestAnalyses(t *testing.T) {
 		t.Errorf("overwrite: %d %v", code, out)
 	}
 	_, list := e.do("GET", "/api/analyses", "")
-	if rows := list["analyses"].([]any); len(rows) != 1 || rows[0].(map[string]any)["name"] != "Mine" || rows[0].(map[string]any)["result"] != "1-0" {
+	if rows := list["analyses"].([]any); len(rows) != 1 || rows[0].(map[string]any)["name"] != "Mine" || fmt.Sprint(rows[0].(map[string]any)["tags"]) != "map[Black:b Result:1-0 White:a]" {
 		t.Errorf("the list: %v", list)
 	}
 	for body, want := range map[string]int{`{"name":" ","doc":{}}`: 400, `{"name":"x"}`: 400, `{"name":"x","doc":{"fen":"8/8/8/8/8/8/8/8 w - - 0 1"}}`: 400} {

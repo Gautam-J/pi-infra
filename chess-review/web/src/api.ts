@@ -260,5 +260,5 @@ export interface Repertoire {
 export interface DrillStep { uci: string; san: string; mine: boolean; ask: boolean; position?: string; note?: string; marks?: Mark[]; also?: string[] }
 export interface Drill { side: Color; name: string; opening?: string; url: string; moves: DrillStep[] }
 
-export interface AnalysisRow { id: number; name: string; fen: string; flipped: boolean; result: string | null; updatedAt: string }
+export interface AnalysisRow { id: number; name: string; fen: string; flipped: boolean; tags: Record<string, string> | null; updatedAt: string }
 export interface Analysis { id: number; name: string; doc: Doc; version: number; updatedAt: string }
