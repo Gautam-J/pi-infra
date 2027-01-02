@@ -7,6 +7,7 @@ import { Back } from '../components/Back'
 import { Board } from '../components/Board'
 import { EvalGraph } from '../components/EvalGraph'
 import { Material } from '../components/Material'
+import { Share } from '../components/Share'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { TimeGraph } from '../components/TimeGraph'
 import { Badge, labelOrder, labels } from '../labels'
@@ -97,7 +98,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea')) return
+      if ((e.target as HTMLElement).closest('input, textarea, dialog')) return
       const act = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => goTo(0), End: () => goTo(n), f: () => setFlip((v) => !v) }[e.key]
       if (act) { e.preventDefault(); act() }
     }
@@ -224,6 +225,7 @@ function Loaded({ g, onReview, asked }: { g: Detail; onReview: () => void; asked
           <b>{resultText(g)}</b>
           <small>{(mine ? [dateText(g.playedAt), speedText(g)] : [shownTag(tags, 'Event'), shownTag(tags, 'Date')]).filter(Boolean).join(', ')}</small>
         </div>
+        <Share get={() => ({ fen, pgn: `${g.pgn.trim()}\n`, name: [g.white, g.black, mine ? g.playedAt.slice(0, 10) : shownTag(tags, 'Date')].join(' ') })} />
         <SoundSwitch />
         {g.url && <a className="quiet button" href={g.url} target="_blank" rel="noreferrer">{sourceName[g.source]}</a>}
       </div>

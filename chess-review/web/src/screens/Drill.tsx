@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess } from 'chess.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type Drill } from '../api'
 import { Back } from '../components/Back'
 import { Board } from '../components/Board'
+import { Share, type Shared } from '../components/Share'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { Badge } from '../labels'
 import { numbered } from '../lib'
+import { linePGN } from '../pgn'
 import { play, playMove } from '../sound'
 
 export function DrillScreen() {
@@ -27,6 +29,7 @@ export function DrillScreen() {
   const [, count] = useState(0)
   const lines = q.data ? [...q.data.lines, ...again] : undefined
   const line = lines?.[at]
+  const board = useRef<Shared | null>(null)
   const known = [...answers.current.values()].filter(Boolean).length, asked = answers.current.size
 
   const answer = (d: Drill, position: string, ok: boolean) => {
@@ -53,12 +56,13 @@ export function DrillScreen() {
         <Back to="/repertoire" />
         <div className="bar-title"><b>{line ? `Line ${at + 1} of ${lines!.length}` : 'Drill'}</b>
           {line && <small>{line.name}</small>}</div>
+        {line && <Share get={() => board.current!} />}
         <SoundSwitch />
       </div>
       {q.isPending && <p className="empty">Picking your lines.</p>}
       {q.error && <p className="empty">{q.error.message}</p>}
       {lines && !lines.length && <p className="empty">There is no line to drill yet. Write one in a public study on Lichess.</p>}
-      {line && <PlayLine key={`${set}-${at}`} d={line} repeat={at >= q.data!.lines.length} last={at === lines!.length - 1}
+      {line && <PlayLine key={`${set}-${at}`} d={line} board={board} repeat={at >= q.data!.lines.length} last={at === lines!.length - 1}
         onAnswer={(p, ok) => answer(line, p, ok)} onNext={(missed) => next(line, missed)} />}
       {over && (
         <div className="done">
@@ -72,8 +76,8 @@ export function DrillScreen() {
   )
 }
 
-function PlayLine({ d, repeat, last, onAnswer, onNext }: {
-  d: Drill; repeat: boolean; last: boolean; onAnswer: (position: string, ok: boolean) => void; onNext: (missed: string | null) => void
+function PlayLine({ d, board, repeat, last, onAnswer, onNext }: {
+  d: Drill; board: RefObject<Shared | null>; repeat: boolean; last: boolean; onAnswer: (position: string, ok: boolean) => void; onNext: (missed: string | null) => void
 }) {
   const [at, setAt] = useState(0)
   const [state, setState] = useState<'play' | 'wrong' | 'shown' | 'also'>('play')
@@ -87,6 +91,15 @@ function PlayLine({ d, repeat, last, onAnswer, onNext }: {
   const step = d.moves[at], before = d.moves[at - 1]
   const over = at >= d.moves.length
   const first = d.moves.findIndex((m) => m.ask)
+
+  // Up to the end, the PGN stops at the board: the next move is the question.
+  useEffect(() => {
+    board.current = {
+      fen: fens[at], name: d.name,
+      ...(at ? { pgn: linePGN({ Event: d.name, Site: d.url }, d.moves.slice(0, at).map((m) => ({ move: m.san, ...(over && { note: m.note, marks: m.marks }) }))) }
+        : { why: 'The PGN comes with the first move.' }),
+    }
+  }, [board, fens, at, d, over])
 
   // The other side answers by itself, and so do the moves that he knows.
   useEffect(() => {

@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess } from 'chess.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type Color, type Item } from '../api'
 import { Back } from '../components/Back'
 import { Board } from '../components/Board'
+import { Share, type Shared } from '../components/Share'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { Badge } from '../labels'
+import { linePGN } from '../pgn'
 import { play, playMove } from '../sound'
 
 export function Practice() {
@@ -23,6 +25,7 @@ export function Practice() {
   const items = q.data?.items
   const again = () => { setAt(0); setResults([]); setSet(set + 1); client.invalidateQueries({ queryKey: ['coach'] }) }
   const item = items?.[at]
+  const board = useRef<Shared | null>(null)
   const solved = results.filter(Boolean).length
   return (
     <div className="review practice">
@@ -32,12 +35,13 @@ export function Practice() {
         <div className="ticks" aria-label={`${solved} solved so far`}>
           {items?.map((_, i) => <i key={i} className={i < results.length ? (results[i] ? 'hit' : 'slip') : i === at ? 'now' : ''} />)}
         </div>
+        {item && <Share get={() => board.current!} />}
         <SoundSwitch />
       </div>
       {q.isPending && <p className="empty">Picking your positions.</p>}
       {q.error && <p className="empty">{q.error.message}</p>}
       {items && !items.length && <p className="empty">Nothing to practise yet. Puzzles need a connection to Lichess, and your own positions come with the reviews.</p>}
-      {item && <Solve key={`${set}-${at}`} item={item} last={at === items!.length - 1}
+      {item && <Solve key={`${set}-${at}`} item={item} board={board} last={at === items!.length - 1}
         onDone={(ok) => setResults((r) => (r.length > at ? r : [...r, ok]))} onNext={() => setAt(at + 1)} />}
       {items && items.length > 0 && !item && (
         <div className="done">
@@ -52,7 +56,7 @@ export function Practice() {
 }
 
 /** One position. The first wrong move or a look at the answer counts as a miss. */
-function Solve({ item, last, onDone, onNext }: { item: Item; last: boolean; onDone: (ok: boolean) => void; onNext: () => void }) {
+function Solve({ item, board, last, onDone, onNext }: { item: Item; board: RefObject<Shared | null>; last: boolean; onDone: (ok: boolean) => void; onNext: () => void }) {
   const start = useRef(Date.now())
   const [played, setPlayed] = useState<string[]>([])
   const [state, setState] = useState<'play' | 'wrong' | 'solved' | 'shown'>('play')
@@ -82,6 +86,18 @@ function Solve({ item, last, onDone, onNext }: { item: Item; last: boolean; onDo
 
   const finished = state === 'solved' || state === 'shown'
   const myTurn = played.length % 2 === 0
+  // What he shares is for others too, so it does not say "your". The PGN has
+  // the answer in it, so it comes only when this one is over.
+  useEffect(() => {
+    const event = item.kind === 'puzzle' ? `Lichess puzzle ${item.puzzle}` : item.title.replace(/^Your game/, 'Game')
+    board.current = {
+      fen: chess.fen(), name: event,
+      ...(finished ? {
+        pgn: linePGN(item.kind === 'puzzle' ? { Event: event, Site: `https://lichess.org/training/${item.puzzle}` } : { Event: event },
+          item.moves.map((move) => ({ move })), item.fen),
+      } : { why: 'The PGN has the answer in it, so it comes when you have solved this one.' }),
+    }
+  }, [board, chess, finished, item])
   // The reply of the other side comes by itself.
   useEffect(() => {
     if (finished || myTurn || played.length >= item.moves.length) return

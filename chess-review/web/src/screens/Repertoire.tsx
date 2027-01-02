@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type Color, type Gap, type Repertoire, type Study, type StudySide } from '../api'
 import { Board } from '../components/Board'
+import { Share } from '../components/Share'
 import { dateText, evalText, lineText, numbered } from '../lib'
+import { linePGN } from '../pgn'
 
 const key = ['repertoire']
 
@@ -118,6 +120,7 @@ function GapBody({ g, side, r }: { g: Gap; side: Color; r: Repertoire }) {
         {best && best.line.length > 1 && <p className="fine">{lineText(best.line, at)}</p>}
         <div className="row">
           <a className="quiet button" href={g.url} target="_blank" rel="noreferrer">Add it on Lichess</a>
+          <Share text get={() => ({ fen: g.fen, pgn: linePGN({ Event: g.opening ?? 'Repertoire' }, g.line.map((move) => ({ move }))), name: `${g.opening ?? 'repertoire'} ${g.reply}` })} />
           {g.gameId && <Link className="link" to={`/games/${g.gameId}?ply=${at}`}>My last game with it</Link>}
         </div>
       </div>

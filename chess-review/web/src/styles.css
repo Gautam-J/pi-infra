@@ -459,6 +459,17 @@ p.said { padding: 2px 8px 6px 44px; }
 .sides-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .sides-pick button { min-height: 44px; border-radius: 10px; background: var(--bg1); color: var(--fg2); font-weight: 600; }
 .sides-pick button[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
+.share { width: min(460px, 100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 18px; color: var(--fg); background: var(--bg1); border: 1px solid var(--bg3); border-radius: 16px; cursor: auto; }
+.share::backdrop { background: rgb(20 22 23 / .7); }
+.share .fine { margin: 14px 0 4px; }
+.share .row { margin-top: 14px; }
+.copied { margin-top: 12px; }
+.copied > div { display: flex; align-items: center; justify-content: space-between; }
+.copied .quiet { min-height: 40px; min-width: 130px; }
+.copied textarea { display: block; margin-top: 6px; padding: 9px 12px; resize: none; color: var(--fg); font: 16px/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.habit-row { display: flex; align-items: center; }
+.habit-row .habit { flex: 1; min-width: 0; }
+.habit-row .icon-button { color: var(--fg2); }
 .castling { display: grid; grid-template-columns: 1fr 1fr; border: 0; margin: 14px 0 0; padding: 0; font-size: 15px; }
 .castling legend { font-size: 14px; color: var(--fg2); padding: 0; }
 .castling label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
@@ -470,7 +481,9 @@ p.said { padding: 2px 8px 6px 44px; }
 /* The review on a phone: the board and the card fill the first screen, with the
    buttons at its bottom. The moves and the graph come when he scrolls. */
 @media (max-width: 899.98px) {
-  .game-review .bar { min-height: 48px; padding-block: 2px; }
+  .game-review .bar { gap: 0; min-height: 48px; padding-block: 2px; }
+  .game-review .bar .icon-button { width: 36px; }
+  .game-review .bar .quiet { margin-left: 4px; padding: 0 9px; }
   .game-review .bar-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .game-review { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(58px + var(--safe-b)); }
   .game-review .controls { position: fixed; inset: auto 0 0; z-index: 15; margin: 0; padding: 6px 12px calc(6px + var(--safe-b)); background: var(--dim); border-top: 1px solid var(--bg3); }

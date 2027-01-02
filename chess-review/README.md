@@ -31,6 +31,10 @@ and coaches him on what goes wrong again and again.
 - **Games of others.** In the Analysis tab he pastes the game of anyone, and it
   gets the same review as his own. These games have a list of their own, with a
   search and a delete. They wait behind his in the queue, and count nowhere else.
+- **Share.** Every page with a board has the same button. It copies the FEN of
+  the position on the board and the PGN around it, and sends the PGN as a file
+  from the phone or saves it on the Mac. A puzzle that is not solved yet gives
+  only the FEN, since the PGN has the answer in it. Nothing gets a link.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind

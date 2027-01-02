@@ -9,11 +9,13 @@ import { EnginePanel } from '../components/EnginePanel'
 import { Material } from '../components/Material'
 import { EditDetails } from '../components/GameDetails'
 import { MoveTree } from '../components/MoveTree'
+import { Share } from '../components/Share'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { dropDraft, readDraft, writeDraft, type Draft } from '../drafts'
 import { useEngine } from '../engine'
 import { glyphs } from '../labels'
 import { evalText } from '../lib'
+import { writePGN } from '../pgn'
 import { play, playMove } from '../sound'
 import { nameFrom, shownTag, tagOf, withTags, type Header } from '../tags'
 import { along, at, edit, emptyDoc, ending, playAt, remove, toEnd, toMain, valid, winOf, type Doc, type Node, type Path } from '../tree'
@@ -196,6 +198,7 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
             maxLength={200} autoComplete="off" />
           <button className="about" aria-label="Game details" onClick={openDetails}>{about || (names ? 'Game details' : 'Add game details')}</button>
         </div>
+        <Share get={() => ({ fen: here.fen, pgn: writePGN(doc), name: name || nameFrom(doc.tags) || 'analysis' })} />
         <SoundSwitch />
         <button className={dirty || id === 'new' ? 'primary save' : 'quiet save'} disabled={saving || (!dirty && id !== 'new')} onClick={() => save()}>
           {saving ? 'Saving' : dirty || id === 'new' ? 'Save' : 'Saved'}

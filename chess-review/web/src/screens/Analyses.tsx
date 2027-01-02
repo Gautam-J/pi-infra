@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { api, type AnalysisRow } from '../api'
+import { api, type Analysis, type AnalysisRow } from '../api'
 import { Board } from '../components/Board'
 import { Marked } from '../components/Marked'
 import { Others } from '../components/Others'
 import { Remove } from '../components/Remove'
+import { Share } from '../components/Share'
 import { dropDraft, readDraft, writeDraft } from '../drafts'
 import { dateText } from '../lib'
+import { writePGN } from '../pgn'
 import { match, wordsOf } from '../search'
 import { shownTag, type Header } from '../tags'
 import { along, emptyDoc, startFen, type Doc } from '../tree'
@@ -163,6 +165,7 @@ function Row({ a, words, because }: { a: AnalysisRow; words: string[]; because: 
           {because.map((k) => <small key={k} className="because">{k}: <Marked text={shownTag(tags, k)} words={words} /></small>)}
           {readDraft(String(a.id)) && <small className="left-out">Changes not saved</small>}</span>
       </Link>
+      <Share get={() => ({ fen: a.fen, pgn: async () => writePGN((await api<Analysis>(`/api/analyses/${a.id}`)).doc), name: a.name })} />
       <Remove path={`/api/analyses/${a.id}`} name={a.name} onDone={() => { dropDraft(String(a.id)); client.invalidateQueries({ queryKey: ['analyses'] }) }} />
     </li>
   )

@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router'
 import type { Color } from '../api'
 import { Back } from '../components/Back'
 import { squareAt } from '../components/Board'
+import { Share } from '../components/Share'
 import { castles, problem } from '../position'
 import { emptyDoc, startFen } from '../tree'
 import { useOpenNew } from './Analyses'
@@ -66,7 +67,8 @@ export function SetUp() {
   )
   return (
     <div className="review analysis setup">
-      <div className="bar"><Back to="/analysis" /><div className="bar-title"><b>Set up a position</b></div></div>
+      <div className="bar"><Back to="/analysis" /><div className="bar-title"><b>Set up a position</b></div>
+        <Share get={() => ({ fen, why: 'A position has no moves yet, so there is no PGN.', name: 'position' })} /></div>
       <div className="stage">
         <div className="board"><div ref={el} className="cg-wrap" />
           {tool !== 'move' && <div className="board-cover" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); paint(e) }} onPointerMove={(e) => { if (e.buttons) paint(e) }} />}

@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Focus, type Overview } from '../api'
+import { api, type Detail, type Focus, type Overview } from '../api'
 import { Board } from '../components/Board'
+import { Share } from '../components/Share'
 import { Badge } from '../labels'
 import { moveNumber } from '../lib'
 import { useStatus } from './Games'
+
+const gamePGN = async (id: number) => `${(await api<Detail>(`/api/games/${id}`)).pgn.trim()}\n`
 
 export function CoachScreen() {
   const status = useStatus()
@@ -92,7 +95,7 @@ function Habits({ habits }: { habits: NonNullable<Overview['habits']> }) {
         {habits.map((h) => {
           const num = moveNumber(h.ply - 1, false)
           return (
-            <Link key={h.fen + h.san} to={`/games/${h.gameId}?ply=${h.ply}`} className="habit">
+            <div key={h.fen + h.san} className="habit-row"><Link to={`/games/${h.gameId}?ply=${h.ply}`} className="habit">
               <Board small fen={h.fen} orientation={h.color} arrows={[{ uci: h.uci, brush: 'played' }, { uci: h.bestUci, brush: 'best' }]} />
               <span>
                 <b>{num.n}{num.white ? '.' : '...'} {h.san}, {h.times} times</b>
@@ -100,6 +103,7 @@ function Habits({ habits }: { habits: NonNullable<Overview['habits']> }) {
                 <small>{h.opening.split(':')[0]}, costs {h.loss.toFixed(0)}% each time</small>
               </span>
             </Link>
+            <Share get={() => ({ fen: h.fen, pgn: () => gamePGN(h.gameId), name: `${h.opening.split(':')[0]} ${h.san}` })} /></div>
           )
         })}
       </div>
