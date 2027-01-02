@@ -5,8 +5,10 @@ import { api, type Analysis, type AnalysisRow } from '../api'
 import { Board } from '../components/Board'
 import { Marked } from '../components/Marked'
 import { Others } from '../components/Others'
+import { PickPicture } from '../components/Pictures'
 import { Remove } from '../components/Remove'
 import { Share } from '../components/Share'
+import { give, usePicture } from '../picture/take'
 import { dropDraft, readDraft, writeDraft } from '../drafts'
 import { dateText } from '../lib'
 import { writePGN } from '../pgn'
@@ -63,6 +65,8 @@ export function Analyses() {
     onSettled: () => client.invalidateQueries({ queryKey: ['analyses'] }),
   })
   const go = useNavigate()
+  const fromPicture = (f: File) => { give(f); go('/analysis/picture') }
+  usePicture(fromPicture)
   const [params, setParams] = useSearchParams()
   const reviewed = params.get('list') === 'reviewed'
   const pick = (on: boolean) => setParams(on ? { list: 'reviewed' } : {}, { replace: true })
@@ -119,6 +123,7 @@ export function Analyses() {
       <div className="row starts">
         <button className="quiet" onClick={() => start({ name: '', doc: emptyDoc(startFen) })}>Start position</button>
         <Link className="quiet button" to="/analysis/setup">Set up a position</Link>
+        <PickPicture take={fromPicture}>Read a picture</PickPicture>
       </div>
       {ask}
 

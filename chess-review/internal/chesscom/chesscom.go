@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gautam-J/chess-review/internal/insights"
 	"github.com/Gautam-J/chess-review/internal/lichess"
 	"github.com/Gautam-J/chess-review/internal/store"
 )
@@ -234,4 +235,37 @@ func (c *Client) month(ctx context.Context, base, month string, add func(store.N
 		}
 	}
 	return nil
+}
+
+// Ratings returns his rating at each speed that he has rated games at.
+func (c *Client) Ratings(ctx context.Context, user string) ([]insights.Rating, error) {
+	var stats map[string]json.RawMessage
+	h, err := c.ask(ctx, "/pub/player/"+url.PathEscape(strings.ToLower(user))+"/stats", &stats)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("chess.com answered", "stats", len(stats), "copy_made", h.Get("Last-Modified"), "copy_age_s", h.Get("Age"), "cache", h.Get("Cf-Cache-Status"))
+	var out []insights.Rating
+	for _, speed := range []string{"bullet", "blitz", "rapid", "daily"} {
+		text, ok := stats["chess_"+speed]
+		if !ok {
+			continue
+		}
+		var s struct {
+			Last *struct {
+				Rating int
+				Date   int64
+			}
+			Record struct{ Win, Loss, Draw int }
+		}
+		if err := json.Unmarshal(text, &s); err != nil {
+			return nil, fmt.Errorf("chess.com: %w", err)
+		}
+		if s.Last == nil || s.Last.Rating == 0 {
+			continue
+		}
+		at := time.Unix(s.Last.Date, 0).UTC()
+		out = append(out, insights.Rating{Speed: speed, Value: s.Last.Rating, Games: s.Record.Win + s.Record.Loss + s.Record.Draw, Last: &at})
+	}
+	return out, nil
 }

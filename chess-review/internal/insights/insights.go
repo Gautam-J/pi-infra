@@ -10,6 +10,7 @@ package insights
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -43,7 +44,10 @@ type Game struct {
 	Outcome   string // win, draw, loss
 	EndedBy   string
 	Opponent  string
-	MyRating  *int
+	Speed     string
+	Rated     bool
+	MyRating  *int // as the site gives it with the game: on Lichess from before it
+	After     *int // after the game
 	OppRating *int
 	BaseMS    int64
 	Opening   string
@@ -171,7 +175,8 @@ type Point struct {
 
 // Line is a named line over time.
 type Line struct {
-	Key    string  `json:"key"`
+	Key    string  `json:"key"` // the site
+	Speed  string  `json:"speed"`
 	Points []Point `json:"points"`
 }
 
@@ -200,6 +205,7 @@ type Report struct {
 	BigPer   *float64  `json:"bigPerGame"`
 	Findings []Finding `json:"findings"`
 
+	Now      []Rating  `json:"now"` // whatever the filter says
 	Ratings  []Line    `json:"ratings"`
 	Trend    []Point   `json:"trend"`
 	Colors   []Score   `json:"colors"`
@@ -353,12 +359,14 @@ func Compute(all []*Game, f Filter, zone *time.Location) *Report {
 		r.Total.add(g.Outcome)
 		colors.add(g.Color, g.Outcome)
 		if g.MyRating != nil {
-			l := ratings[g.Source]
-			if l == nil {
-				l = &Line{Key: g.Source}
-				ratings[g.Source] = l
+			if key, speed := ratedLine(g); key != "" && g.After != nil {
+				l := ratings[key]
+				if l == nil {
+					l = &Line{Key: g.Source, Speed: speed}
+					ratings[key] = l
+				}
+				l.Points = append(l.Points, Point{g.ID, g.PlayedAt, float64(*g.After), g.Outcome})
 			}
-			l.Points = append(l.Points, Point{g.ID, g.PlayedAt, float64(*g.MyRating), g.Outcome})
 			if g.OppRating != nil {
 				rivals.add(bucket(float64(*g.MyRating-*g.OppRating), []float64{-49, 50}, []string{"stronger", "even", "weaker"}), g.Outcome)
 			}
@@ -464,11 +472,16 @@ func Compute(all []*Game, f Filter, zone *time.Location) *Report {
 		r.BigPer = &v
 	}
 	r.Ratings = []Line{}
-	for _, k := range []string{"chesscom", "lichess", "pgn"} {
-		if l := ratings[k]; l != nil {
-			r.Ratings = append(r.Ratings, *l)
-		}
+	for _, l := range ratings {
+		r.Ratings = append(r.Ratings, *l)
 	}
+	sort.Slice(r.Ratings, func(i, j int) bool {
+		a, b := r.Ratings[i], r.Ratings[j]
+		if a.Key != b.Key {
+			return a.Key < b.Key
+		}
+		return slices.Index(speeds, a.Speed) < slices.Index(speeds, b.Speed)
+	})
 	r.Colors, r.Rivals, r.Session, r.Hours, r.Castled = colors.list(), rivals.list(), session.list(), hours.list(), castled.list()
 	r.Endings = []Ending{}
 	for _, e := range endings {

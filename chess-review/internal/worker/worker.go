@@ -18,6 +18,7 @@ import (
 	"github.com/Gautam-J/chess-review/internal/chess"
 	"github.com/Gautam-J/chess-review/internal/coach"
 	"github.com/Gautam-J/chess-review/internal/engine"
+	"github.com/Gautam-J/chess-review/internal/insights"
 	"github.com/Gautam-J/chess-review/internal/lichess"
 	"github.com/Gautam-J/chess-review/internal/review"
 	"github.com/Gautam-J/chess-review/internal/store"
@@ -213,6 +214,9 @@ func (w *Worker) syncLoop(ctx context.Context) {
 				slog.Warn("import failed", "source", a.Source, "err", err)
 			}
 			added, failed = added+n, errors.Join(failed, err)
+			if !errors.Is(err, lichess.ErrBusy) {
+				w.rate(ctx, a)
+			}
 		}
 		w.looked(added, failed)
 		if w.Studies != nil {
@@ -255,7 +259,33 @@ func (w *Worker) between(ctx context.Context) bool {
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("no answer about a late game", "source", a.Source, "err", err)
 		}
+		if n > 0 {
+			w.rate(ctx, *a)
+		}
 		w.looked(n, err)
+	}
+}
+
+// rater is a site that says what his ratings are now.
+type rater interface {
+	Ratings(ctx context.Context, user string) ([]insights.Rating, error)
+}
+
+// rate keeps his ratings on a site. Without an answer the last ones stay, and
+// the games do not wait for it.
+func (w *Worker) rate(ctx context.Context, a Account) {
+	c, ok := a.Client.(rater)
+	if !ok {
+		return
+	}
+	short, done := context.WithTimeout(ctx, 30*time.Second)
+	defer done()
+	list, err := c.Ratings(short, a.User)
+	if err == nil {
+		err = w.Store.SaveRatings(ctx, a.Source, list)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("no ratings", "source", a.Source, "err", err)
 	}
 }
 

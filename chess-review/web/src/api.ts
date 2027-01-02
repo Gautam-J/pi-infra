@@ -102,7 +102,9 @@ export interface Insights {
   accuracy: number | null
   bigPerGame: number | null
   findings: { key: string; good: boolean; title: string; text: string; rests: string; theme?: string; view: 'results' | 'moves' | 'time' }[]
-  ratings: { key: 'lichess' | 'chesscom' | 'pgn'; points: Point[] }[]
+  /** His ratings of today, whatever the filter says. */
+  now: { source: 'lichess' | 'chesscom'; speed: string; value: number; games: number; provisional: boolean; asOf: string }[]
+  ratings: { key: 'lichess' | 'chesscom' | 'pgn'; speed: string; points: Point[] }[]
   trend: Point[]
   colors: Score[]
   rivals: Score[]

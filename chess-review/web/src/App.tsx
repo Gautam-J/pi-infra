@@ -6,6 +6,7 @@ import { CoachScreen } from './screens/Coach'
 import { DrillScreen } from './screens/Drill'
 import { Games } from './screens/Games'
 import { InsightsScreen } from './screens/Insights'
+import { PictureScreen } from './screens/Picture'
 import { Practice } from './screens/Practice'
 import { RepertoireScreen } from './screens/Repertoire'
 import { Review } from './screens/Review'
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="/practice" element={<Practice />} />
           <Route path="/analysis" element={<Analyses />} />
           <Route path="/analysis/setup" element={<SetUp />} />
+          <Route path="/analysis/picture" element={<PictureScreen />} />
           <Route path="/analysis/:id" element={<AnalysisScreen />} />
           <Route path="/add" element={<AddGame />} />
           <Route path="*" element={<p className="empty">This page does not exist.</p>} />

@@ -16,7 +16,7 @@ import (
 // be kept until then.
 func (s *Store) InsightsVersion(ctx context.Context) (string, error) {
 	var v string
-	err := s.pool.QueryRow(ctx, `select (select count(*) || '/' || coalesce(max(id), 0) from chess.games) || '/' ||
+	err := s.pool.QueryRow(ctx, `select (select count(*) || '/' || count(*) filter (where source = 'pgn') || '/' || coalesce(max(id), 0) from chess.games) || '/' ||
 		(select count(*) || '/' || coalesce(max(finished_at)::text, '') from chess.reviews where finished_at is not null)`).Scan(&v)
 	return v, err
 }
@@ -28,6 +28,10 @@ func (s *Store) InsightGames(ctx context.Context) ([]*insights.Game, error) {
 			case when g.my_color = 'white' then g.black else g.white end,
 			case when g.my_color = 'white' then g.white_rating else g.black_rating end,
 			case when g.my_color = 'white' then g.black_rating else g.white_rating end,
+			coalesce(g.speed, ''), coalesce(g.rated, false),
+			-- Chess.com gives the rating after the game, and Lichess the one before it and the change.
+			case when g.my_color = 'white' then g.white_rating else g.black_rating end + case when g.source <> 'lichess' then 0
+				else substring(g.pgn from case when g.my_color = 'white' then '\[WhiteRatingDiff "\+?(-?\d+)"\]' else '\[BlackRatingDiff "\+?(-?\d+)"\]' end)::int end,
 			coalesce(g.time_control, ''), coalesce(split_part(g.opening, ':', 1), ''), g.ply_count,
 			r.finished_at is not null, case when g.my_color = 'white' then r.white_accuracy else r.black_accuracy end::float8, coalesce(r.phases, '[]')
 		from chess.games g left join chess.reviews r on r.game_id = g.id
@@ -41,7 +45,7 @@ func (s *Store) InsightGames(ctx context.Context) ([]*insights.Game, error) {
 		var tc string
 		var phases []byte
 		if err := row.Scan(&g.ID, &g.Source, &g.PlayedAt, &g.Color, &g.Outcome, &g.EndedBy, &g.Opponent, &g.MyRating, &g.OppRating,
-			&tc, &g.Opening, &g.Plies, &g.Reviewed, &g.Accuracy, &phases); err != nil {
+			&g.Speed, &g.Rated, &g.After, &tc, &g.Opening, &g.Plies, &g.Reviewed, &g.Accuracy, &phases); err != nil {
 			return nil, err
 		}
 		g.BaseMS = BaseMS(tc)

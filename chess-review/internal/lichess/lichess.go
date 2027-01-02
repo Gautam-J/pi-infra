@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Gautam-J/chess-review/internal/chess"
+	"github.com/Gautam-J/chess-review/internal/insights"
 	"github.com/Gautam-J/chess-review/internal/store"
 )
 
@@ -306,4 +307,30 @@ func (c *Client) CloudEval(ctx context.Context, fen string, lines int) (depth in
 		out = append(out, CloudLine{Moves: strings.Fields(v.Moves), CP: v.CP, Mate: v.Mate})
 	}
 	return x.Depth, out, nil
+}
+
+// Ratings returns his rating at each speed that he has rated games at. Before
+// the first one, Lichess says 1500 for everybody.
+func (c *Client) Ratings(ctx context.Context, user string) ([]insights.Rating, error) {
+	body, err := c.get(ctx, "/api/user/"+url.PathEscape(user), nil, "application/json")
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	var u struct {
+		Perfs map[string]struct {
+			Games, Rating int
+			Prov          bool
+		}
+	}
+	if err := json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(&u); err != nil {
+		return nil, fmt.Errorf("lichess: %w", err)
+	}
+	var out []insights.Rating
+	for _, speed := range []string{"ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence"} {
+		if p := u.Perfs[speed]; p.Games > 0 && p.Rating > 0 {
+			out = append(out, insights.Rating{Speed: speed, Value: p.Rating, Games: p.Games, Provisional: p.Prov})
+		}
+	}
+	return out, nil
 }

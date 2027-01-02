@@ -122,7 +122,7 @@ func headers(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -281,7 +281,14 @@ func (a *api) insights(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, insights.Compute(games, f, a.Coach.Zone))
+	known, err := a.Store.Ratings(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	report := insights.Compute(games, f, a.Coach.Zone)
+	report.Now = insights.Now(games, known)
+	writeJSON(w, http.StatusOK, report)
 }
 
 func (a *api) review(w http.ResponseWriter, r *http.Request) {

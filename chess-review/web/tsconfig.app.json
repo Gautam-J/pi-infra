@@ -22,5 +22,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* It reads files as Node does. */
+  "exclude": ["src/picture/picture.test.ts"]
 }

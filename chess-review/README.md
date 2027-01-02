@@ -14,7 +14,8 @@ and coaches him on what goes wrong again and again.
   the card has the better moves, and a tap shows each one on the board.
 - **Insights.** What all games say together: findings in plain words, results
   by color, opponent and hour, won positions that slipped away, mistakes by
-  phase, piece and thinking time, and openings.
+  phase, piece and thinking time, and openings. At the top stand his ratings of
+  today on both sites.
 - **Coach.** It names the motif behind each mistake, shows which ones cost the
   most, and mixes his own positions with Lichess puzzles about the same
   motifs. Own positions come back after 1, 3, 7, 21, 60 and 180 days.
@@ -28,6 +29,10 @@ and coaches him on what goes wrong again and again.
   keeps what he saves. The seven headers of the PGN (players, event, site, date,
   round, result) stand above the moves, and he can change them. A search finds a
   saved one by its title or any of those headers.
+- **Picture.** In the Analysis tab he picks, pastes or drops a screenshot or a
+  photo of a printed puzzle, and gets the position on a board beside it. Squares
+  that were hard to read are marked. He says who moves, fixes what is wrong, and
+  analyses it. The picture stays in his browser.
 - **Games of others.** In the Analysis tab he pastes the game of anyone, and it
   gets the same review as his own. These games have a list of their own, with a
   search and a delete. They wait behind his in the queue, and count nowhere else.
@@ -73,6 +78,14 @@ memory until a new game or review comes.
   weak points and one strong point show, each with what it rests on.
 - Less than a minute on the clock is time trouble, in games of three minutes
   or more. Games within 90 minutes of each other are one sitting.
+
+His ratings come from the sites with each import: `chess_rapid.last` of
+Chess.com's stats, and the `perfs` of a Lichess user that have rated games. The
+last answer is kept in `chess.sync_state`, and no answer never stops an import.
+A rated game that is newer than the answer wins, since Chess.com hands out old
+copies. The rating lines have one line for each site and speed, count rated
+games only, and show the rating after each game: for Lichess that is the rating
+before it plus the change in its PGN.
 
 ## How the repertoire works
 
@@ -134,6 +147,18 @@ that are not saved yet stay in the browser (`web/src/drafts.ts`). A save on a
 second device over a newer one asks first. The policy of the page allows
 WebAssembly (`wasm-unsafe-eval`), and nothing else is new in it.
 
+## How a picture is read
+
+All of it runs in his browser, in a worker that loads only then
+(`web/src/picture`). `find.ts` looks for boards: dark shapes with four corners,
+or else the points where four squares meet, as a grid that may be tilted.
+`read.ts` takes the 64 squares from above and asks two small models of fenshot,
+one for the boards of the sites and one for books. Below 70% a square is marked.
+Of 676 boards on made pictures, screenshots came out fully right in 99 of 100,
+single book diagrams in 97, photos of them in 97, and boards on a page with
+several in 91. The colour at the bottom is a guess from the pawns and kings.
+Castling is a guess from where kings and rooks stand, and en passant is left out.
+
 ## How the coach picks
 
 A set has ten things: up to four of his own positions, first the ones that are
@@ -186,5 +211,7 @@ put it under the GPL too. The opening names are of
 [chess-openings](https://github.com/lichess-org/chess-openings), CC0. The
 engine in the browser is [Stockfish.js](https://github.com/nmrugg/stockfish.js),
 GPL-3.0.
+The two models that read pictures are of [fenshot](https://github.com/scoriiu/fenshot),
+MIT (`web/src/picture/LICENSE-fenshot.txt`).
 Puzzles come from the Lichess API, 30 at a time, when practice needs them. The
 counts of common replies are from the Lichess database, CC0.

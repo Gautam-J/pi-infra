@@ -29,6 +29,7 @@ export function InsightsScreen() {
   return (
     <div className="page">
       <header className="top"><h1>Insights</h1></header>
+      {d && d.now.length > 0 && <Ratings now={d.now} />}
       <div className="selects">
         <select aria-label="Which games" value={last} onChange={(e) => set('last', e.target.value)}>
           <option value="">All games</option><option value="20">Last 20</option><option value="50">Last 50</option>
@@ -66,6 +67,22 @@ export function InsightsScreen() {
   )
 }
 
+/** What the sites say today. The choices below do not change it. */
+function Ratings({ now }: { now: Insights['now'] }) {
+  const day = 86_400_000
+  return (
+    <div className="tiles ratings" role="group" aria-label="Your ratings now">
+      {now.map((r) => (
+        <div key={r.source + r.speed}>
+          <strong>{r.value}</strong><small>{sourceName[r.source]} {r.speed}</small>
+          {r.provisional && <small className="aside">still settling, {r.games === 1 ? '1 rated game' : `${r.games} rated games`}</small>}
+          {Date.now() - Date.parse(r.asOf) > 1.5 * day && <small className="aside">from {dateText(r.asOf)}</small>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Findings({ d, show }: { d: Insights; show: (view: string) => void }) {
   if (!d.findings.length) {
     return <p className="lead">{d.reviewed < 8 ? 'The first findings come after about 8 reviewed games.' : 'Nothing stands out clearly in these games.'}</p>
@@ -99,9 +116,9 @@ function Results({ d }: { d: Insights }) {
   return (
     <>
       {lines.map((l) => (
-        <section key={l.key}>
-          <h2>Rating on {sourceName[l.key]}</h2>
-          <Trend points={l.points} label={`Rating on ${sourceName[l.key]}`} />
+        <section key={l.key + l.speed}>
+          <h2>Rating on {sourceName[l.key]}{l.speed && `, ${l.speed}`}</h2>
+          <Trend points={l.points} label={`Rating on ${sourceName[l.key]}${l.speed && `, ${l.speed}`}`} />
         </section>
       ))}
       {d.trend.length > 1 && (
