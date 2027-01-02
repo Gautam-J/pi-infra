@@ -25,7 +25,8 @@ and coaches him on what goes wrong again and again.
   starts from the first position, or sets one up. It shows the three best lines
   and a live score, takes variations, comments, move marks and arrows, and
   keeps what he saves. The seven headers of the PGN (players, event, site, date,
-  round, result) stand above the moves, and he can change them.
+  round, result) stand above the moves, and he can change them. A search finds a
+  saved one by its title or any of those headers.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind
@@ -87,6 +88,13 @@ opening explorer of Lichess would need a token of his account.
 Studies are fetched with the games every 30 minutes, and at once with the button
 on the page. A study that is not public any more is hidden, with its progress
 kept.
+
+## How games come in
+
+Every 30 minutes, and on "Check for new". Lichess gives what is newer than the
+last game. Chess.com has a list of months that can be days behind: on Jan 2,
+2027 it had no January yet, though the month itself had his game. So the app
+also asks for this month and the one before, and only the list moves the cursor.
 
 ## How the analysis board works
 

@@ -55,7 +55,7 @@ func sites(t *testing.T) (li *lichess.Client, cc *chesscom.Client, months *atomi
 		}
 	}))
 	t.Cleanup(s.Close)
-	return &lichess.Client{BaseURL: s.URL, HTTP: s.Client()}, &chesscom.Client{BaseURL: s.URL, HTTP: s.Client()}, months, since
+	return &lichess.Client{BaseURL: s.URL, HTTP: s.Client()}, &chesscom.Client{BaseURL: s.URL, HTTP: s.Client(), Now: func() time.Time { return time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC) }}, months, since
 }
 
 func TestImport(t *testing.T) {
@@ -77,8 +77,8 @@ func TestImport(t *testing.T) {
 	if st.Sync[0].Games != 8 || st.Sync[1].Games < 10 || st.Queued != st.Total {
 		t.Fatalf("got %+v", st)
 	}
-	if months.Load() != 12 {
-		t.Errorf("asked for %d months, want 12", months.Load())
+	if months.Load() != 14 {
+		t.Errorf("asked for %d months, want the 12 of the list and the last two", months.Load())
 	}
 	games, total, err := db.Games(ctx, store.Filter{Limit: 100})
 	if err != nil || total != st.Total {
@@ -97,7 +97,7 @@ func TestImport(t *testing.T) {
 		t.Errorf("%d wins on Lichess, %v; want 5", n, err)
 	}
 
-	// A second import adds nothing and asks for the newest month only.
+	// A second import adds nothing and asks for the newest month of the list and the last two.
 	months.Store(0)
 	for _, a := range accounts {
 		if err := w.importFrom(ctx, a); err != nil {
@@ -105,7 +105,7 @@ func TestImport(t *testing.T) {
 		}
 	}
 	again, _ := db.Status(ctx)
-	if again.Total != st.Total || months.Load() != 1 || since.Load() == "" {
+	if again.Total != st.Total || months.Load() != 3 || since.Load() == "" {
 		t.Errorf("second import: %d games, %d months, since %q", again.Total, months.Load(), since.Load())
 	}
 

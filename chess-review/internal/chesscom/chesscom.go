@@ -6,10 +6,12 @@ package chesscom
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,7 +23,10 @@ import (
 type Client struct {
 	BaseURL string
 	HTTP    *http.Client
+	Now     func() time.Time // for tests; nil is time.Now
 }
+
+var errNotFound = errors.New("status 404")
 
 // New returns a client of api.chess.com.
 func New() *Client {
@@ -43,6 +48,8 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 	case http.StatusOK:
 	case http.StatusTooManyRequests:
 		return fmt.Errorf("chess.com: %w", lichess.ErrBusy)
+	case http.StatusNotFound:
+		return fmt.Errorf("chess.com: %w", errNotFound)
 	default:
 		return fmt.Errorf("chess.com: status %d", resp.StatusCode)
 	}
@@ -113,7 +120,12 @@ func playedAt(g game) time.Time {
 }
 
 // Games calls add with each game of a user from the month of the cursor
-// ("2026/02") on, and returns the next cursor: the newest month.
+// ("2026/02") on, and returns the next cursor: the newest month of the list.
+//
+// The list of months can be days behind, and so can the last answer for a
+// month that is over. So it always asks for this month and the one before too.
+// These two do not move the cursor: when the list is complete again, no month
+// between is left out.
 func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.NewGameInput) error) (next string, err error) {
 	base := "/pub/player/" + url.PathEscape(strings.ToLower(user)) + "/games/"
 	var list struct{ Archives []string }
@@ -121,6 +133,7 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 		return "", err
 	}
 	next = cursor
+	var months []string
 	for _, address := range list.Archives {
 		// Only the month is taken from the answer, never the address.
 		parts := strings.Split(address, "/")
@@ -131,11 +144,30 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 		if _, err := time.Parse("2006/01", month); err != nil {
 			return "", fmt.Errorf("chess.com: %q is not a month", month)
 		}
-		if month < cursor {
-			continue
+		if month >= cursor {
+			months = append(months, month)
+			next = max(next, month)
 		}
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	first := now().UTC()
+	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, time.UTC)
+	unlisted := map[string]bool{}
+	for _, t := range []time.Time{first.AddDate(0, -1, 0), first} {
+		if month := t.Format("2006/01"); !slices.Contains(months, month) {
+			months = append(months, month)
+			unlisted[month] = true
+		}
+	}
+	slices.Sort(months)
+	for _, month := range months {
 		var archive struct{ Games []game }
-		if err := c.get(ctx, base+month, &archive); err != nil {
+		if err := c.get(ctx, base+month, &archive); errors.Is(err, errNotFound) && unlisted[month] {
+			continue // no games in it
+		} else if err != nil {
 			return "", err
 		}
 		for _, g := range archive.Games {
@@ -154,7 +186,6 @@ func (c *Client) Games(ctx context.Context, user, cursor string, add func(store.
 				return "", err
 			}
 		}
-		next = month
 	}
 	return next, nil
 }
