@@ -346,7 +346,9 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .promote piece, .palette piece { position: static; display: block; width: 100%; height: 100%; background-size: cover; pointer-events: none; }
 
 .analysis .bar { gap: 6px; }
-.name { flex: 1; min-width: 0; min-height: 40px; padding: 0 8px; background: none; border: 1px solid transparent; border-radius: 8px; font: 600 18px/1.2 var(--serif); text-overflow: ellipsis; }
+.titles { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.name { width: 100%; height: 27px; padding: 0 6px; background: none; border: 1px solid transparent; border-radius: 7px; font: 600 18px/1.2 var(--serif); text-overflow: ellipsis; }
+.about { position: relative; max-width: 100%; height: 18px; margin-left: 7px; font-size: 13px; line-height: 18px; color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--bg5); text-underline-offset: 2px; }
 .name:hover, .name:focus { border-color: var(--bg3); background: var(--dim); }
 .bar .save { min-height: 40px; min-width: 76px; font-size: 15px; }
 .save-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; color: var(--orange); font-size: 15px; }
@@ -369,8 +371,8 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgb(234 1
 .engine-lines span::-webkit-scrollbar { display: none; }
 .engine-lines span button { flex: none; height: 36px; padding: 0 5px; font-size: 15px; border-radius: 6px; }
 .engine-lines i { flex: none; font-style: normal; font-size: 13px; color: var(--fg2); padding-left: 4px; }
-.score { flex: none; width: 50px; text-align: center; padding: 3px 0; border-radius: 6px; background: #f2e5c4; color: #1d2021; font-size: 14px; font-variant-numeric: tabular-nums; min-height: 27px; }
-.score.black { background: #0e0f10; color: #f2e5c4; }
+.engine-lines .score { flex: none; width: 50px; text-align: center; padding: 3px 0; border-radius: 6px; background: #f2e5c4; color: #1d2021; font-size: 14px; font-variant-numeric: tabular-nums; min-height: 27px; }
+.engine-lines .score.black { background: #0e0f10; color: #f2e5c4; }
 .waiting-lines .score { background: var(--bg2); }
 
 .write { padding: 10px 0; }
@@ -402,7 +404,28 @@ p.said { padding: 2px 8px 6px 44px; }
 .var .var { margin-left: 4px; }
 .var button { min-height: 32px; padding: 0 4px; font-weight: 500; }
 .var .said { padding: 0 4px; }
-.result { text-align: center; color: var(--fg2); padding: 6px; }
+.details { padding: 4px 8px 8px; margin-bottom: 6px; border-bottom: 1px solid var(--bg2); font-size: 14px; }
+.details dl { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.details dl > div { max-width: 100%; overflow-wrap: anywhere; }
+.details dt, .details dd { display: inline; margin: 0; }
+.details dt { color: var(--fg2); }
+.details dd { font-weight: 550; }
+.details .unknown { color: var(--fg3); font-weight: 400; }
+.details button.link { padding: 0; font-weight: 400; color: var(--fg2); }
+.edit-details { width: min(440px, 100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 18px; color: var(--fg); background: var(--bg1); border: 1px solid var(--bg3); border-radius: 16px; }
+.edit-details::backdrop { background: rgb(20 22 23 / .7); }
+.edit-details label, .edit-details legend { font-size: 14px; color: var(--fg2); }
+.edit-details label { display: grid; grid-template-columns: 62px 1fr; align-items: center; margin-top: 8px; }
+.edit-details input, .edit-details select { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; font: 16px var(--sans); color: var(--fg); background: var(--dim); border: 1px solid var(--bg3); border-radius: 10px; }
+.edit-details select { padding: 0 2px 0 8px; }
+.edit-details select:disabled { opacity: .45; }
+.edit-details fieldset { display: grid; gap: 6px; align-items: center; margin: 8px 0 0; padding: 0; border: 0; }
+.edit-details legend { float: left; padding: 0; }
+.day { grid-template-columns: 56px 1fr 1fr 1fr; }
+.result-pick { grid-template-columns: 56px repeat(4, 1fr); }
+.result-pick button { min-height: 44px; border-radius: 10px; background: var(--bg3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.result-pick button[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
+.tree .result { text-align: center; color: var(--fg2); padding: 6px; }
 
 /* Setting up a position */
 .setup .stage { max-width: min(100vw, 60dvh); }

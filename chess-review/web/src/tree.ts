@@ -1,12 +1,13 @@
 import { Chess } from 'chess.js'
 import type { Mark } from './api'
+import type { Tags } from './tags'
 
 /** A move with what he wrote on it. The first of next goes on with the line, the others are variations. */
 export interface Node { san: string; uci: string; fen: string; glyph?: string; note?: string; marks?: Mark[]; next: Node[] }
 
 export interface Doc {
   fen: string
-  tags?: Record<string, string>
+  tags?: Tags
   note?: string
   marks?: Mark[]
   next: Node[]

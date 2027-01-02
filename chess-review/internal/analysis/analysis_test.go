@@ -93,6 +93,16 @@ func TestCheck(t *testing.T) {
 	if !reflect.DeepEqual(d.At, []int{0, 0}) || d.Here() != n.Next[0].FEN {
 		t.Errorf("at %v, %s", d.At, d.Here())
 	}
+	d = read(`{` + start + `,"tags":{"Event":" Town\n cup\u0000 ","Site":"","Round":"?","Result":"½-½","Link":"https://x.y/z","bad name":"x","Annotator":"A \"quoted\" one"},"next":[]}`)
+	if err := d.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"Event": "Town cup", "Round": "?", "Result": "1/2-1/2", "Link": "https://x.y/z", "Annotator": `A "quoted" one`}; !reflect.DeepEqual(d.Tags, want) {
+		t.Errorf("tags %v", d.Tags)
+	}
+	if d = read(`{` + start + `,"tags":{"Result":"won"}}`); d.Check() != nil || len(d.Tags) != 0 {
+		t.Errorf("tags %v", d.Tags)
+	}
 	for _, bad := range []string{`{}`, `{` + start + `,"next":[{"san":"e5"}]}`, `{` + start + `,"next":[null]}`} {
 		if err := read(bad).Check(); err == nil {
 			t.Errorf("%s is fine", bad)

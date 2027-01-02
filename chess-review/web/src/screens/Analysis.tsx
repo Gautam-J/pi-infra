@@ -7,6 +7,7 @@ import { Back } from '../components/Back'
 import { Board } from '../components/Board'
 import { EnginePanel } from '../components/EnginePanel'
 import { Material } from '../components/Material'
+import { EditDetails } from '../components/GameDetails'
 import { MoveTree } from '../components/MoveTree'
 import { SoundSwitch } from '../components/SoundSwitch'
 import { dropDraft, readDraft, writeDraft, type Draft } from '../drafts'
@@ -14,6 +15,7 @@ import { useEngine } from '../engine'
 import { glyphs } from '../labels'
 import { evalText } from '../lib'
 import { play, playMove } from '../sound'
+import { nameFrom, shownTag, tagOf, withTags, type Header } from '../tags'
 import { along, at, edit, emptyDoc, ending, playAt, remove, toEnd, toMain, valid, winOf, type Doc, type Node, type Path } from '../tree'
 
 /** Opens a saved analysis, or with the id 'new' the one that is not saved yet. */
@@ -52,6 +54,7 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
   const [round, setRound] = useState(0)
   const [pen, setPen] = useState<Mark['color'] | null>(null)
   const [on, setOn] = useState(() => { try { return localStorage.getItem(engineKey) !== 'off' } catch { return true } })
+  const [details, setDetails] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const edits = useRef(0)
@@ -73,6 +76,16 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
     edits.current++
   }
   const patch = (p: Partial<Node>) => change(edit(doc, path, (n) => ({ ...n, ...p })))
+
+  const openDetails = useCallback(() => setDetails(true), [])
+  const setHeaders = (changes: Partial<Record<Header, string>>) => {
+    setDetails(false)
+    if (!Object.keys(changes).length) return
+    const tags = withTags(doc.tags, changes)
+    change({ ...doc, tags }, path, 'the new details')
+    // A name that the app made follows the players. One of his own stays.
+    if (!name.trim() || name === nameFrom(doc.tags)) setName(nameFrom(tags))
+  }
 
   // A phone can close the page at any time, so each change is kept at once.
   useEffect(() => { if (dirty) writeDraft(id, { name, doc: { ...doc, at: path }, version }) }, [dirty, id, name, doc, path, version])
@@ -113,7 +126,7 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as HTMLElement).closest('input, textarea, select, dialog') || e.metaKey || e.ctrlKey || e.altKey) return
       const act = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => walk([]), End: () => walk(toEnd(doc, path)), f: flip, Escape: () => { setPromote(null); setPen(null); setRound((r) => r + 1) } }[e.key]
       if (act) { e.preventDefault(); act() }
     }
@@ -162,12 +175,13 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
   const mated = chess.isCheckmate()
   const win = mated ? (chess.turn() === 'w' ? 0 : 100) : over ? 50 : top ? winOf(top) : null
   const score = over ? '' : top ? evalText(top, null) : ''
-  const names = doc.tags?.White || doc.tags?.Black
+  const names = tagOf(doc.tags, 'White') || tagOf(doc.tags, 'Black')
+  const about = (['Event', 'Date', 'Result'] as const).map((k) => shownTag(doc.tags, k)).filter(Boolean).join(', ')
   const other: Color = orientation === 'white' ? 'black' : 'white'
   const person = (c: Color) => names && (
     <div className="player">
-      <i className={`side ${c}`} /><b>{doc.tags?.[c === 'white' ? 'White' : 'Black'] || (c === 'white' ? 'White' : 'Black')}</b>
-      <small>{doc.tags?.[c === 'white' ? 'WhiteElo' : 'BlackElo']}</small>
+      <i className={`side ${c}`} /><b>{tagOf(doc.tags, c === 'white' ? 'White' : 'Black') || (c === 'white' ? 'White' : 'Black')}</b>
+      <small>{tagOf(doc.tags, c === 'white' ? 'WhiteElo' : 'BlackElo')}</small>
       <Material fen={here.fen} color={c} />
     </div>
   )
@@ -177,8 +191,11 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
     <div className={names ? 'review analysis named' : 'review analysis'}>
       <div className="bar">
         <Back to="/analysis" />
-        <input className="name" value={name} onChange={(e) => { setName(e.target.value); setDirty(true); edits.current++ }} placeholder="Name this analysis" aria-label="Name"
-          maxLength={200} autoComplete="off" />
+        <div className="titles">
+          <input className="name" value={name} onChange={(e) => { setName(e.target.value); setDirty(true); edits.current++ }} placeholder="Name this analysis" aria-label="Name"
+            maxLength={200} autoComplete="off" />
+          <button className="about" aria-label="Game details" onClick={openDetails}>{about || (names ? 'Game details' : 'Add game details')}</button>
+        </div>
         <SoundSwitch />
         <button className={dirty || id === 'new' ? 'primary save' : 'quiet save'} disabled={saving || (!dirty && id !== 'new')} onClick={() => save()}>
           {saving ? 'Saving' : dirty || id === 'new' ? 'Save' : 'Saved'}
@@ -190,6 +207,8 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
           {error.status === 409 && <><button className="quiet" onClick={() => save(0)}>Keep this one</button><button className="quiet" onClick={discard}>Open the other one</button></>}
         </div>
       )}
+
+      {details && <EditDetails tags={doc.tags} onDone={setHeaders} onClose={() => setDetails(false)} />}
 
       <div className="stage">
         {person(other)}
@@ -255,7 +274,7 @@ function Workbench({ id, first, changed, saved }: { id: string; first: Draft; ch
           </div>
         </section>
 
-        <MoveTree doc={doc} path={path} onPick={walk} />
+        <MoveTree doc={doc} path={path} onPick={walk} onDetails={openDetails} />
       </div>
     </div>
   )

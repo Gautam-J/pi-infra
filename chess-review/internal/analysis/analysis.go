@@ -4,8 +4,10 @@ package analysis
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/Gautam-J/chess-review/internal/chess"
 )
@@ -24,7 +26,9 @@ type Node struct {
 
 // Doc is one analysis.
 type Doc struct {
-	FEN   string            `json:"fen"`
+	FEN string `json:"fen"`
+	// Tags holds the headers of the PGN: Event, Site, Date, Round, White, Black,
+	// Result, and any other one that it came with.
 	Tags  map[string]string `json:"tags,omitempty"`
 	Note  string            `json:"note,omitempty"`
 	Marks []chess.Mark      `json:"marks,omitempty"`
@@ -44,6 +48,7 @@ type Named struct {
 const (
 	maxNodes = 20000
 	maxNote  = 20000
+	maxTag   = 500
 )
 
 // position reads a FEN and refuses what no engine can search.
@@ -174,6 +179,30 @@ func name(t *chess.Tree, start *chess.Position) string {
 	return ""
 }
 
+var (
+	tagName = regexp.MustCompile(`^[A-Za-z0-9_]{1,60}$`)
+	results = map[string]string{"1-0": "1-0", "0-1": "0-1", "1/2-1/2": "1/2-1/2", "1/2": "1/2-1/2", "½-½": "1/2-1/2", "*": "*"}
+)
+
+// tags keeps what a PGN can hold: one line for each name, and a result that is
+// one. An empty header goes away.
+func tags(in map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		v = strings.Join(strings.FieldsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+		if r := []rune(v); len(r) > maxTag {
+			v = string(r[:maxTag])
+		}
+		if k == "Result" {
+			v = results[v]
+		}
+		if v != "" && tagName.MatchString(k) {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 var colors = []string{"green", "red", "yellow", "blue"}
 
 // Check plays every move of a doc, so that what gets stored is legal. It sets
@@ -186,6 +215,7 @@ func (d *Doc) Check() error {
 	}
 	d.FEN = start.FEN()
 	d.Note, d.Marks = trim(d.Note), marks(d.Marks)
+	d.Tags = tags(d.Tags)
 	count := 0
 	var walk func(p chess.Position, list []*Node) ([]*Node, error)
 	walk = func(p chess.Position, list []*Node) ([]*Node, error) {

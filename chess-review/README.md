@@ -24,7 +24,8 @@ and coaches him on what goes wrong again and again.
 - **Analysis.** A board for any game or puzzle: he pastes a PGN or a FEN,
   starts from the first position, or sets one up. It shows the three best lines
   and a live score, takes variations, comments, move marks and arrows, and
-  keeps what he saves.
+  keeps what he saves. The seven headers of the PGN (players, event, site, date,
+  round, result) stand above the moves, and he can change them.
 - **Sounds.** Each kind of move has its own, with a switch to mute them.
 
 One Go binary serves a JSON API and a React app on `127.0.0.1:8700`, behind

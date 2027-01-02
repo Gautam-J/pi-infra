@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { parseInfo, Reports } from './engine'
 import { castles, problem } from './position'
+import { dateTag, daysIn, nameFrom, shownTag, tagOf, withTags } from './tags'
 import { along, at, emptyDoc, numberOf, playAt, readLine, remove, startFen, toEnd, toMain, valid, winOf, type Doc, type Path } from './tree'
 
 /** Plays moves from a path, as he does on the board. */
@@ -67,4 +68,17 @@ it('knows what is wrong with a position', () => {
   expect(problem('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1')).toContain("Black's move")
   expect(problem('4k3/8/8/8/8/8/4R3/4K3 b - - 0 1')).toBe('')
   expect(castles('r3k3/8/8/8/8/8/8/R3K2R')).toEqual(['K', 'Q', 'q'])
+})
+
+it('reads and changes the headers of a PGN', () => {
+  const tags = { Event: '?', Date: '1929.??.??', White: 'Colle', Link: 'https://x.y', Result: '1/2-1/2' }
+  expect([tagOf(tags, 'Event'), tagOf(tags, 'Site'), shownTag(tags, 'Date'), shownTag(tags, 'Result')]).toEqual(['', '', '1929', '½-½'])
+  expect(['2026.01.05', '2026.1.??', '????.??.??', '2026-02-29', 'spring'].map((d) => shownTag({ Date: d }, 'Date'))).toEqual(['5 Jan 2026', 'Jan 2026', '', '29 Feb 2026', 'spring'])
+  expect([['', '', ''], ['1929', '', ''], ['1929', '7', ''], ['1929', '12', '3']].map(([year, month, day]) => dateTag({ year, month, day }))).toEqual(['', '1929.??.??', '1929.07.??', '1929.12.03'])
+  expect([daysIn('2027', '2'), daysIn('2028', '2'), daysIn('2027', '12')]).toEqual([28, 29, 31])
+  // Every other header stays, and the old object too.
+  expect(withTags(tags, { Black: ' Delvaux ', White: '' })).toEqual({ Event: '?', Date: '1929.??.??', Black: 'Delvaux', Link: 'https://x.y', Result: '1/2-1/2' })
+  expect(tags.White).toBe('Colle')
+  expect(withTags({ Event: 'x' }, { Event: '' })).toBeUndefined()
+  expect([nameFrom(tags), nameFrom({ White: 'a', Black: 'b' }), nameFrom({ Date: '2026.01.01' })]).toEqual(['Colle vs Black, 1929', 'a vs b', ''])
 })

@@ -1,16 +1,18 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { glyphs } from '../labels'
+import { GameDetails } from './GameDetails'
+import { shownTag } from '../tags'
 import { numberOf, type Doc, type Node, type Path } from '../tree'
 
 const colorOf = (glyph?: string) => glyphs.find((g) => g.glyph === glyph)?.color
 
-interface Props { doc: Doc; path: Path; onPick: (path: Path) => void }
+interface Props { doc: Doc; path: Path; onPick: (path: Path) => void; onDetails: () => void }
 
 /**
  * All moves: the main line in two columns, and between its rows the comments
  * and the variations.
  */
-export const MoveTree = memo(function MoveTree({ doc, path, onPick }: Props) {
+export const MoveTree = memo(function MoveTree({ doc, path, onPick, onDetails }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const now = path.join('.')
   useEffect(() => {
@@ -65,13 +67,14 @@ export const MoveTree = memo(function MoveTree({ doc, path, onPick }: Props) {
     n = n.next[0]
     p = [...p, 0]
   }
-  const result = doc.tags?.Result
+  const result = shownTag(doc.tags, 'Result')
   return (
     <div className="tree" ref={box}>
+      <GameDetails tags={doc.tags} onEdit={onDetails} />
       {doc.note && <p className="said">{doc.note}</p>}
       {rows}
       {!rows.length && <p className="empty">Move a piece on the board, or tap a move of the engine.</p>}
-      {rows.length > 0 && result && result !== '*' && <p className="result">{result}</p>}
+      {rows.length > 0 && result && <p className="result">{result}</p>}
     </div>
   )
 })
